@@ -765,6 +765,7 @@ function renderNumbers(host, s, b) {
     pair('Grip demand', (w) => Math.round(w.use * 100) + '%') +
     pair('Slip angle', (w) => num((w.angle || 0) * deg, 1) + '°') +
     pair('Long. slip', (w) => num((w.slip || 0) * 100, 1) + '%') +
+    pair('Caliper temp', (w) => num(w.caliperTemp, 1) + ' °C') +
     pair('Brake disc temp', (w) => num(w.discTemp, 1) + ' °C') +
     pair('Tire temp', (w) => num(w.temperature) + ' °C') +
     pair('Pressure', (w) => num(w.pressure, 2) + ' bar') +

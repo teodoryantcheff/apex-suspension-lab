@@ -181,5 +181,11 @@ export function discHeat(s, w, dt, power) {
   const area = w === s.r ? 0.065 : single ? 0.08 : 0.2
   const convection = (14 + 1.6 * s.speed) * (w.discTemp - 24)
   const radiation = 0.72 * 5.67e-8 * ((w.discTemp + 273.15) ** 4 - 297.15 ** 4)
-  w.discTemp += (dt * (0.87 * power - area * (convection + radiation))) / capacity
+  // Separate thermal mass for pads and caliper, with conduction from
+  // the rotor and slower cooling after the rider releases the brake.
+  const coupling = (w.discTemp - w.caliperTemp) * (power > 0 ? 6 : 1)
+  const padCapacity = w === s.r || single ? 410 : 820
+  w.caliperTemp +=
+    (dt * (0.13 * power + coupling - (3 + 0.14 * s.speed) * (w.caliperTemp - 24))) / padCapacity
+  w.discTemp += (dt * (0.87 * power - coupling - area * (convection + radiation))) / capacity
 }

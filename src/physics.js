@@ -162,6 +162,7 @@ function newWheel(p, e) {
   return {
     spin: 0,
     discTemp: 24,
+    caliperTemp: 24,
     y: p[e + 'r'],
     vy: 0,
     temperature: p[e + 'temp'],

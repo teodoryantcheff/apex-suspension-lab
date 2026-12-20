@@ -76,6 +76,24 @@ export function makeRider(p) {
   })
   const leatherDark = physical(0x121316, { roughness: 0.48, clearcoat: 0.25, sheen: 0.4 })
   const leatherWhite = physical(0xeeeeea, { roughness: 0.4, clearcoat: 0.3 })
+  // Fine-grain embossed leather, visible in the close camera.
+  const grain = new Uint8Array(128 * 128)
+  let seed = 127
+  for (let i = 0; i < grain.length; i++) {
+    seed = (seed * 16807) % 2147483647
+    grain[i] = seed & 255
+  }
+  const texture = new T.DataTexture(grain, 128, 128, T.RedFormat)
+  texture.wrapS = texture.wrapT = T.RepeatWrapping
+  texture.repeat.set(8, 5)
+  texture.magFilter = T.LinearFilter
+  texture.generateMipmaps = true
+  texture.minFilter = T.LinearMipmapLinearFilter
+  texture.needsUpdate = true
+  for (const material of [leather, leatherDark, leatherWhite]) {
+    material.bumpMap = texture
+    material.bumpScale = 0.035
+  }
   const helmetPaint = physical(s.color, {
     roughness: 0.2,
     metalness: 0.1,

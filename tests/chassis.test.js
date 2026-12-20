@@ -77,6 +77,8 @@ test('rotor temperature tracks brake work and cools after release', () => {
   advance()
   const hot = s.f.discTemp
   assert.ok(hot > 24)
+  assert.ok(s.f.caliperTemp > 24 && s.f.caliperTemp < hot)
+  assert.equal(s.r.caliperTemp,24)
   assert.equal(s.r.discTemp, 24)
   s.p.front = 0
   s.p.rear = 25

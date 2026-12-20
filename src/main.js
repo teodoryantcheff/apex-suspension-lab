@@ -793,12 +793,15 @@ function frame(now) {
         '</g>'
     } else if (player.b) {
       const other = player.b
-      svg +=
-        '<text x="50%" y="92" text-anchor="middle" fill="#2060ba" font-weight="650">B · Front ' +
-        Math.round(other.f.travel) +
-        ' mm / Rear ' +
-        Math.round(other.r.travel) +
-        ' mm</text>'
+      const tire = inspecting === 'Front tire' ? other.f : other.r
+      const label = inspecting
+        ? `B · ${inspecting} · ${tire.pressure.toFixed(2)} bar · ${Math.round(tire.temperature)} °C`
+        : `B · Front ${Math.round(other.f.travel)} mm / Rear ${Math.round(other.r.travel)} mm`
+      const width = 24 + label.length * 6.8
+      svg += `<g transform="translate(${scene.W / 2},${inspecting ? 117 : 88})">
+        <rect x="${-width / 2}" y="-12" width="${width}" height="24" rx="6" fill="#eaf3ff" />
+        <text y="4" text-anchor="middle" fill="#155297" font-size="12" font-weight="650">${label}</text>
+        </g>`
     }
     if (svg !== previousOverlay) {
       $('#overlay').innerHTML = svg

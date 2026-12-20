@@ -12,17 +12,17 @@ const mat = (color, metalness = 0.2, roughness = 0.38, extras = {}) =>
 const phys = (color, metalness, roughness, extras = {}) =>
   new T.MeshPhysicalMaterial({ color, metalness, roughness, side: T.DoubleSide, ...extras })
 const ink = mat(0x16181d, 0.48, 0.28),
-  rim = phys(0x1b1d1e, 0.78, 0.3, { clearcoat: 0.8, clearcoatRoughness: 0.12 }),
+  rim = mat(0x1b1d1e, 0.8, 0.24),
   black = mat(0x090b0d, 0.1, 0.54),
-  rubber = phys(0x111215, 0.02, 0.74, { sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0x30333a }),
+  rubber = mat(0x121316, 0.02, 0.72),
   silver = phys(0xd6d6d4, 0.95, 0.14, { clearcoat: 0.6, clearcoatRoughness: 0.05 }),
   steel = mat(0x7c7c7c, 0.85, 0.3),
   graphite = mat(0x37383b, 0.65, 0.36),
   bronze = mat(0x947965, 0.8, 0.34),
   gold = phys(0xf2a02a, 0.85, 0.2, { clearcoat: 0.7, clearcoatRoughness: 0.08 }),
-  discF = phys(0x8d8f92, 0.92, 0.27, { emissive: 0x000000 }),
-  discR = phys(0x8d8f92, 0.92, 0.27, { emissive: 0x000000 }),
-  chainPlate = phys(0x2b2c30, 0.9, 0.34, { clearcoat: 0.3 }),
+  discF = mat(0x8d8f92, 0.92, 0.27),
+  discR = mat(0x8d8f92, 0.92, 0.27),
+  chainPlate = mat(0x2b2c30, 0.9, 0.3),
   chainRoller = mat(0xb4b2ad, 0.92, 0.28),
   red = mat(0xe2290e, 0.25, 0.24),
   white = mat(0xfafafa, 0.18, 0.28),
@@ -246,7 +246,14 @@ function wheel(g, r, front, dirt, paint) {
       }
       mesh(g, new T.RingGeometry(dr - 30, dr, 90), discMat, 0, 0, s * z)
       // Machined friction ring with turned grooves on both faces.
-      disk(g, discMat, 0, 0, s * z, dr - 1, 5, 90).geometry = new T.CylinderGeometry(dr - 1, dr - 1, 5, 90, 1, true)
+      disk(g, discMat, 0, 0, s * z, dr - 1, 5, 90).geometry = new T.CylinderGeometry(
+        dr - 1,
+        dr - 1,
+        5,
+        90,
+        1,
+        true,
+      )
       for (let i = 0; i < 4; i++) ring(g, i % 2 ? discMat : silver, 0, 0, s * z, dr - i * 9, 0.65)
       for (let i = 0; i < 42; i++)
         for (let j = 0; j < 2; j++) {
@@ -307,6 +314,44 @@ function wheel(g, r, front, dirt, paint) {
     }
   }
   flatten(g)
+  // Place the lettering on a narrow ring following the sidewall radius.
+  const label = document.createElement('canvas')
+  label.width = 1024
+  label.height = 1024
+  const ctx = label.getContext('2d')
+  ctx.font = 'bold 46px Inter, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#57595b'
+  for (const [index, text] of [
+    'APEX',
+    front ? 'FRONT' : 'REAR',
+    dirt ? 'TRAIL' : 'RADIAL',
+    'ROTATION  →',
+  ].entries()) {
+    for (let i = 0; i < text.length; i++) {
+      ctx.save()
+      ctx.translate(512, 512)
+      ctx.rotate((index * pi) / 2 + (i - (text.length - 1) / 2) * 0.069)
+      ctx.fillText(text[i], 0, -475)
+      ctx.restore()
+    }
+  }
+  const map = new T.CanvasTexture(label)
+  map.colorSpace = T.SRGBColorSpace
+  const markings = mat(0xffffff, 0.03, 0.68, { map, transparent: true, depthWrite: false, side: T.FrontSide })
+  const band = new T.RingGeometry(r - 58, r - 30, 128)
+  const { position, uv } = band.attributes
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i)
+    // Keep the type size consistent across different wheel diameters.
+    uv.setXY(i, 0.5 + (x * 475) / (1024 * (r - 44)), 0.5 + (y * 475) / (1024 * (r - 44)))
+  }
+  for (const side of [-1, 1]) {
+    const o = mesh(g, band, markings, 0, 0, side * (w * 1.012 + 1))
+    if (side < 0) o.rotation.y = pi
+  }
 }
 function fender(g, r, m, width, from, to) {
   const rows = []
@@ -943,12 +988,12 @@ function shock(g) {
   for (const y of [15, 291, 303]) rod(g, steel, [0, y, 0], [0, y + 10, 0], 55)
   flatten(g)
 }
-const nominalRearSprocket = () => 99
+const rearPitchRadius = 105
 // Roller chain wrapped around the rear sprocket (on the wheel) and the
 // countershaft sprocket (fixed to the frame). Links are instanced and carried
 // along the actual tangent path every frame, so they track suspension travel
 // and advance with rear wheel rotation.
-function makeChain(root, rearRadius) {
+function makeChain(root) {
   const pitch = 15.875,
     zc = -120,
     max = 160
@@ -971,10 +1016,10 @@ function makeChain(root, rearRadius) {
   const teeth = []
   for (let i = 0; i < 15; i++) {
     const a = (i * 2 * pi) / 15
-    teeth.push(new T.BoxGeometry(9, 12, 7).translate(0, 49, 0).rotateZ(a))
+    teeth.push(new T.BoxGeometry(9, 12, 7).translate(0, 41, 0).rotateZ(a))
   }
   const sprocket = new T.Mesh(
-    mergeGeometries([new T.CylinderGeometry(45, 45, 7, 30).rotateX(pi / 2), ...teeth]),
+    mergeGeometries([new T.CylinderGeometry(37, 37, 7, 30).rotateX(pi / 2), ...teeth]),
     steel,
   )
   const nut = new T.Mesh(new T.CylinderGeometry(17, 17, 14, 6).rotateX(pi / 2), silver)
@@ -1013,7 +1058,10 @@ function makeChain(root, rearRadius) {
       u -= segs[1]
       if (u < segs[2]) {
         const t = u / segs[2]
-        return [bottom[0][0] + (bottom[1][0] - bottom[0][0]) * t, bottom[0][1] + (bottom[1][1] - bottom[0][1]) * t]
+        return [
+          bottom[0][0] + (bottom[1][0] - bottom[0][0]) * t,
+          bottom[0][1] + (bottom[1][1] - bottom[0][1]) * t,
+        ]
       }
       u -= segs[2]
       return at(c1, R1, th - al - u / R1)
@@ -1127,6 +1175,22 @@ export function makeBike(scene, p) {
       ],
       5,
     )
+    // Banjo fitting, hose guide and opposed pad carriers at the caliper.
+    bolt(fork, -119, 79, s * 122, 7)
+    for (const offset of [-1, 1]) box(fork, bronze, -116, 62, s * 74 + offset * 7, 22, 82, 5, 2, -0.48)
+    rod(fork, steel, [-59, 191, z], [-57, 205, z], 7)
+    pipe(
+      upper,
+      black,
+      [
+        [-51, 388, z],
+        [-54, 520, z],
+        [-84, 601, s * 145],
+        [-68, 645, s * 208],
+      ],
+      4,
+    )
+    rod(upper, steel, [-52, 507, z], [-53, 520, z], 6)
     if (!dirt) box(fork, ink, 0, 181, s * 90, 62, 206, 25, 11)
     else box(fork, paint, 16, 168, s * 115, 64, 245, 39, 11)
     const a = 142 * s
@@ -1144,6 +1208,19 @@ export function makeBike(scene, p) {
   }
   for (const y of [537, 635]) box(upper, graphite, 0, y, 0, 72, 37, 257, 17)
   box(arm, ink, 67, 84, 108, 97, 51, 43, 13, -0.28)
+  pipe(
+    arm,
+    black,
+    [
+      [68, 95, 118],
+      [105, 100, 148],
+      [322, 106, 154],
+      [480, 76, 151],
+      [531, 91, 117],
+    ],
+    4,
+  )
+  for (const x of [140, 330]) bolt(arm, x, 104, 161, 5)
   // Cutaway internals (hidden unless display({cutaway:true})).
   const forkSprings = [],
     damperRods = []
@@ -1178,7 +1255,7 @@ export function makeBike(scene, p) {
   const cutParts = [...forkSprings.map((o) => o.parent), ...damperRods, shockPiston]
   cutParts.forEach((o) => (o.visible = false))
   for (const obj of [fork, arm, upper]) flatten(obj)
-  const drive = makeChain(root, nominalRearSprocket(p))
+  const drive = makeChain(root)
   // Linkage rocker joining the swingarm pivot to the shock's lower mount,
   // a pair of forged plates with bolt bosses at both ends.
   const unitRod = new T.CylinderGeometry(1, 1, 1, 14)
@@ -1497,7 +1574,9 @@ export function makeBike(scene, p) {
     rockerBolts[0].position.set(pivot.x, pivot.y, 0)
     rockerBolts[1].position.set(start.x, start.y, 0)
     const v = (
-      geom && finite(geom.topX, geom.topY) ? toFrame(geom.topX, geom.topY) : toFrame(-176, p.name === 'Cruiser' ? 629 : 706)
+      geom && finite(geom.topX, geom.topY)
+        ? toFrame(geom.topX, geom.topY)
+        : toFrame(-176, p.name === 'Cruiser' ? 629 : 706)
     ).sub(start)
     spring.rotation.z = Math.atan2(-v.x, v.y)
     spring.scale.y = v.length() / 324
@@ -1507,10 +1586,11 @@ export function makeBike(scene, p) {
       for (const sp of forkSprings) sp.scale.y = len / restLen
     }
     // Drive chain from the rear sprocket to the countershaft ahead of the pivot.
-    const rs = rear.scale.x * nominalRearSprocket()
-    drive.update(rear.position, rs, toFrame(pivotLocal[0] + 72, pivotLocal[1] + 14), 50, r.spin * rs)
+    const rs = rearPitchRadius
+    drive.update(rear.position, rs, toFrame(pivotLocal[0] + 73, p.sprocket), 42, r.spin * rs)
     // Brake disc heat glow.
-    const dt = lastTime === null || !Number.isFinite(sim.time) ? 0 : T.MathUtils.clamp(sim.time - lastTime, 0, 0.1)
+    const dt =
+      lastTime === null || !Number.isFinite(sim.time) ? 0 : T.MathUtils.clamp(sim.time - lastTime, 0, 0.1)
     lastTime = Number.isFinite(sim.time) ? sim.time : null
     ;[f, r].forEach((w, i) => {
       const m = discs[i]
@@ -1523,7 +1603,10 @@ export function makeBike(scene, p) {
     // Section plane faces away from the camera through the bike centreline.
     const zAxis = V(0, 0, 1).applyQuaternion(root.quaternion)
     const side = Math.sign(cameraAt.clone().sub(root.position).dot(zAxis)) || 1
-    section.setFromNormalAndCoplanarPoint(zAxis.clone().multiplyScalar(-side), root.position.clone().addScaledVector(zAxis, side * 12))
+    section.setFromNormalAndCoplanarPoint(
+      zAxis.clone().multiplyScalar(-side),
+      root.position.clone().addScaledVector(zAxis, side * 12),
+    )
     if (state.rider) {
       for (let i = 0; i < 2; i++)
         grips[i]
@@ -1533,11 +1616,13 @@ export function makeBike(scene, p) {
           .add(head)
       const sp = sim.p || p
       // Absolute rider lean beyond the bike's lean reads as hanging off.
-      const extra = Number.isFinite(sim.riderLean) ? 700 * Math.sin((sim.riderLean - sim.lean) * rad) : 0
+      const torsoOffset = Number.isFinite(sim.riderLean)
+        ? 540 * Math.tan((sim.riderLean - sim.lean) * rad)
+        : sp.hang
       rider.pose({
         seatY: sp.height ?? p.height,
         shift: Number.isFinite(sim.shift) ? sim.shift : sp.shift || 0,
-        hang: (sp.hang || 0) + extra,
+        hang: torsoOffset,
         tuck: sp.tuck || 0,
         grips,
       })
@@ -1606,6 +1691,7 @@ export function makeBike(scene, p) {
       for (const m of materials) {
         if (moduleMats.has(m)) continue
         m.map?.dispose()
+        m.bumpMap?.dispose()
         m.dispose()
       }
     },
