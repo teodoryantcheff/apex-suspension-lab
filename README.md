@@ -1,0 +1,75 @@
+# APEX Suspension Lab
+
+Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 browser. Open `dist/index.html` after building for a standalone offline copy. Three.js generates the motorcycles, rider and terrain. Assets and fonts are bundled.
+
+![APEX engineering view with the front fork cutaway and trail braking lesson](assets/trail-braking.png)
+
+## Guided experiments
+
+Open **Lessons** and select **Countersteering**. Choose **Opposite input** to pause when the bars point briefly away from the requested turn. Switch between 15° and 35° at the same instant, then select **Settle into the turn** to see how the front wheel comes back around. Drag either graph to move through the run. The orange line follows the bike on screen and the dashed line shows the other setting.
+
+The ten experiments cover countersteering, trail braking, rebound packing, bottoming, chain pull and squat, rear grip recovery, tire compliance, rider position, bumps at lean and steering wobble. Each uses its own preset. Exiting restores your original ride, including an active A/B comparison.
+
+## Build and run
+
+Use Node.js 22.12 or newer and npm.
+
+```sh
+npm ci
+npm run build
+```
+
+For development, use `npm run dev` and open the URL printed by Vite.
+
+## Compare your own setups
+
+1. Select **Enduro** and click **Compare**. Setup B starts as a copy of A.
+2. Under **Setup → Rear shock**, increase rebound damping on B. Drag the force curve or use the sliders. Low and high speed refer to suspension movement, independent of road speed.
+3. Choose **Washboard** beside **Run** and play at 0.2×. In **Split**, watch how far the shock extends before the next ridge. Switch to **Ghost** to see how closely the bikes follow each other.
+4. Open **View details** to compare travel, wheel load and grip. Select a diagnostic event or scrub the plots to inspect a particular frame. Step through the recording in 10 ms increments.
+5. Use **Setups** to save the active configuration in this browser. Save B before leaving comparison if you want to keep it. In single-bike mode, repeat a scenario after changing a setting to see the previous run as dashed lines.
+
+## Controls
+
+- **Ride** sets entry speed, throttle, brakes, lean target and surface. Speed changes as you ride. In **More ride settings**, hold the entry speed for a steady experiment or adjust steering trim and bump height.
+- Under **Ride → Steering & stability**, tune the steering damper and frame stiffness. Manual bar torque removes the lean controller above walking speed. Positive torque turns the bars right. Double-click to zero the input. **Simulate loss of control** disables lift intervention and enables first-impact estimates.
+- **Setup** controls the spring, preload, progression and separate compression and rebound damping for each end. Compare static and rider sag, calibrate preload, and adjust fork air gap or rear linkage and shock stroke. Experiment with shim stiffness, seal friction, oil temperature and viscosity, gas pressure and end stops. Rear shock → Linkage also exposes the upper eye offset and front sprocket height.
+- **Tires** includes tire pressure, temperature and compound, plus drivetrain and rider position. **Geometry** adjusts dimensions, masses, ride height, steering and swingarm geometry.
+- Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**. **Cutaway** exposes suspension internals. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. The focus button near zoom cycles through the front tire, rear tire and whole bike.
+- In **Overlays**, green arrows show vertical load, orange shows longitudinal force and blue shows cornering force. Friction circles show how braking or drive shares grip with cornering. The rim marks the modeled limit.
+- Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub, then resume or choose **Live ride**. Editing settings during replay returns to live mode. A and B share ride inputs and the same bike class, with independently adjustable setups.
+
+## Experiments
+
+Run 15 scenarios with any of seven bike classes. Choose Supersport, Naked sport, Enduro, Motocross, Adventure, Cruiser or Sport touring. The bump test uses the ride inputs and a minimum starting speed fallback when nearly stationary. The other scenarios use scripted inputs and starting speeds.
+
+- **Emergency braking** starts at 200 km/h. Watch fork dive, rear load, rake and trail in Side view.
+- **Trail braking** starts at 140 km/h. Inspect the front contact patch as brake pressure falls and lean builds. Compare dry and wet asphalt.
+- **Corner exit** shows rear slip and chain pull as the bike stands up. **Mid-corner bump** and **Track curbs** test contact at lean.
+- **Rock garden**, **Washboard** and **Motocross jump** show repeated impacts, wheel lift, free flight and landing.
+- **Wheelie** and **Stoppie** combine rider movement with drive or braking. Whether a wheel lifts depends on the setup and surface.
+- **Countersteering** and **Steering impulse** show turn initiation and steering vibration. View details → Chassis plots steering torque, frame twist, lean and pitch. The Dampers tab compares pressure, temperature and flow.
+- **Rear grip recovery** and **Front grip loss** explicitly enable loss of control. Their outcomes depend on the surface and setup.
+
+## Model and limits
+
+The simulation integrates chassis heave and pitch, two unsprung masses, wheel spin, longitudinal and lateral velocity, yaw, chassis roll, steering-head rotation, frame twist and the rider’s torso. Steering torque includes wheel gyroscopic effects and aligning torque at the front contact. A balance controller helps track requested lean in assisted mode. It advances in 2 ms steps with finer subdivisions for stiff setups. Recordings sample both bikes at 100 Hz. Suspension travel includes sag and is measured from full extension. Spring rates are effective wheel rates in N/mm. The fork air spring, moving rear shock mounts, cam and rocker, shaft speed and hydraulic losses influence the forces at each hub. A reduced hydraulic model estimates valve opening, seal friction, oil heating, cavitation, damping fade and gas compression. Brake discs have a separate heat balance.
+
+Each tire has a compliant contact that can unload completely. Slip, camber, surface, temperature and pressure affect the combined force limit. The visual contact patches, tire deformation, anti-squat, gear limits and thermal behavior are approximations. The road is sampled as a height profile. Wheel spin is slowed visually during steady live riding.
+
+The presets and 3D models are original illustrations. The default lift aid trims brake or drive torque near tip-over. Optional low-side and high-side transitions use slip, grip recovery and lean thresholds, followed by a simplified fall and skid. Rollover stops at the tipping point. Secondary collisions, rider separation and injury are outside the model. These models have not been calibrated against instrumented motorcycles. Use the lab for qualitative comparisons. Real suspension settings and tire pressures require bike-specific data.
+
+## Verification
+
+```sh
+npm test
+npx playwright install chromium
+npm run test:browser
+```
+
+The Node tests cover mechanics, thermal behavior, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+
+
+## Dependencies
+
+The rendered app uses Three.js, Lucide, Inter and Orbitron. Their notices are included in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in the standalone HTML.

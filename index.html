@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>APEX — Suspension Lab</title>
+    <link rel="icon" href="/assets/icon.svg?inline" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 52 34">
+          <path fill="currentColor" d="M0 33 20 1h10L10 33zm15 0L35 1h10L25 33zm15 0 11-17 10 17z" /></svg
+        >APEX
+      </div>
+      <span class="subtitle">Suspension Lab</span>
+      <div class="spacer"></div>
+      <div class="select bike">
+        <i data-lucide="motorbike"></i
+        ><select aria-label="Motorcycle" id="bike"></select
+        ><i data-lucide="chevron-down"></i>
+      </div>
+      <button id="lessons" title="Guided lessons">
+        <i data-lucide="graduation-cap"></i><span>Lessons</span>
+      </button>
+      <button id="library" title="Saved setups"><i data-lucide="bookmark"></i><span>Setups</span></button>
+      <button id="compare" title="Compare A and B" aria-pressed="false">
+        <i data-lucide="columns-2"></i><span>Compare</span>
+      </button>
+      <button id="reset" title="Reset all"><i data-lucide="rotate-ccw"></i><span>Reset</span></button>
+      <button id="guide" title="Lab guide"><i data-lucide="circle-help"></i></button>
+    </header>
+    <main>
+      <section id="stage">
+        <div id="viewport"><svg id="overlay"></svg></div>
+        <div id="sectionView" hidden></div>
+        <div class="top tools">
+          <nav class="float" id="views">
+            <button class="active"><i data-lucide="box"></i>3D</button><button>Side</button
+            ><button>Front</button><button>Rear</button>
+          </nav>
+          <div class="spacer"></div>
+          <div class="select float" id="modeSelect">
+            <i data-lucide="sun"></i>
+            <select id="sceneMode" aria-label="Rendering mode" title="Rendering mode">
+              <option value="studio">Studio</option>
+              <option value="engineering">Engineering</option>
+              <option value="world">Real world</option>
+            </select>
+            <i data-lucide="chevron-down"></i>
+          </div>
+          <button class="float mode" id="riderView" title="Show rider" aria-pressed="false">
+            <i data-lucide="user-round"></i><span>Rider</span>
+          </button>
+          <button class="float mode" id="cutaway" title="Suspension cutaway" aria-pressed="false">
+            <i data-lucide="scan-line"></i><span>Cutaway</span>
+          </button>
+          <button id="layers" class="float">
+            <i data-lucide="layers"></i><span>Overlays</span><i data-lucide="chevron-down"></i>
+          </button>
+          <div id="layerMenu" class="popup" hidden></div>
+        </div>
+        <div class="bottom tools">
+          <div class="float transport">
+            <button id="prev" title="Step back"><i data-lucide="step-back"></i></button>
+            <button id="pause" title="Pause simulation"><i data-lucide="pause"></i></button>
+            <button id="next" title="Step forward"><i data-lucide="step-forward"></i></button>
+            <input id="scrub" aria-label="Playback position" type="range" min="0" max="0" value="0" />
+            <span id="clock">Live</span>
+            <select id="rate" title="Playback speed" aria-label="Playback speed"></select>
+          </div>
+          <div class="spacer"></div>
+          <nav class="float">
+            <button id="inspect" title="Inspect tire contact"><i data-lucide="focus"></i></button>
+            <button id="minus" title="Zoom out"><i data-lucide="minus"></i></button
+            ><button id="plus" title="Zoom in"><i data-lucide="plus"></i></button>
+          </nav>
+          <button class="float square" id="expand" title="Expand view"><i data-lucide="maximize"></i></button>
+        </div>
+      </section>
+      <aside class="card" id="lesson" hidden></aside>
+      <aside class="card" id="setupPanel">
+        <div class="comparison" hidden>
+          <nav id="editSetup"><button>Edit A</button><button>Edit B</button></nav>
+          <button id="copy" title="Copy active setup to other side"><i data-lucide="copy"></i></button>
+          <select id="layout" aria-label="Comparison layout">
+            <option value="split">Split</option>
+            <option value="ghost">Ghost</option>
+          </select>
+        </div>
+        <nav id="tabs">
+          <button class="active"><i data-lucide="sliders-horizontal"></i>Ride</button
+          ><button><i data-lucide="settings-2"></i>Setup</button
+          ><button><i data-lucide="disc-3"></i>Tires</button
+          ><button><i data-lucide="drafting-compass"></i>Geometry</button>
+        </nav>
+        <div id="controls"></div>
+        <div class="actions">
+          <div class="select">
+            <i data-lucide="flag"></i
+            ><select id="scenario" aria-label="Scenario"></select
+            ><i data-lucide="chevron-down"></i>
+          </div>
+          <button id="bump" title="Run scenario"><i data-lucide="play"></i><span>Run</span></button>
+        </div>
+      </aside>
+      <section class="card" id="telemetry">
+        <div class="teleTitle">
+          <div class="live"></div>
+          <strong>Live telemetry</strong><span id="speedNow"></span>
+          <button id="returnLive" hidden>Live ride</button>
+          <div class="spacer"></div>
+          <button id="details">View details<i data-lucide="arrow-up-right"></i></button>
+        </div>
+        <div id="stats">
+          <div class="weight">
+            <label>Weight distribution</label>
+            <div class="split">
+              <span>F <b id="fw"></b></span><span><b id="rw"></b> R</span>
+            </div>
+            <div class="bar"><div id="frontBar"></div></div>
+          </div>
+          <div class="grip">
+            <label>Grip reserve</label>
+            <div class="gaugeRow" id="gauges"></div>
+          </div>
+          <div class="metric">
+            <label>Ride height</label><strong id="live-height"></strong><small>mm</small>
+          </div>
+          <div class="metric"><label>Rake</label><strong id="live-rake"></strong><small>°</small></div>
+          <div class="metric"><label>Trail</label><strong id="live-trail"></strong><small>mm</small></div>
+        </div>
+      </section>
+    </main>
+    <dialog>
+      <div class="dialogHead">
+        <strong></strong>
+        <div class="spacer"></div>
+        <button id="close" title="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

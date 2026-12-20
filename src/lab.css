@@ -1,0 +1,557 @@
+[hidden] {
+  display: none !important;
+}
+header {
+  gap: 10px;
+}
+header button {
+  font-size: 13px;
+  padding: 0 10px;
+}
+.bike {
+  margin-right: 8px;
+}
+#tabs {
+  padding: 0 12px;
+}
+#tabs button {
+  padding: 0 4px;
+  gap: 5px;
+  font-size: 12px;
+}
+#tabs button svg {
+  width: 16px;
+}
+#tabs button:last-child svg {
+  display: none;
+}
+.mode {
+  height: 43px;
+  width: 43px;
+}
+.mode:hover,
+#layers:hover,
+.square:hover {
+  background: #f8f8f9;
+}
+.mode[aria-pressed='true'],
+#compare[aria-pressed='true'],
+#inspect[aria-pressed='true'] {
+  color: #db4400;
+  background: #ffede5;
+}
+.more {
+  margin: 12px 0 2px;
+  font-size: 12px;
+}
+.more summary {
+  color: #565960;
+  font-weight: 550;
+  cursor: pointer;
+}
+.more > label {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+  gap: 8px;
+}
+.more input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+.transport {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  gap: 2px;
+  max-width: 65%;
+  width: 410px;
+  min-width: 0;
+}
+.transport #pause {
+  height: 32px;
+  width: 31px;
+  border: none;
+  padding: 0;
+}
+.transport button {
+  flex-shrink: 0;
+}
+.transport .lucide {
+  width: 16px;
+  height: 16px;
+}
+#clock {
+  font-size: 11px;
+  width: 50px;
+  text-align: center;
+  flex-shrink: 0;
+  letter-spacing: -0.3px;
+}
+#rate,
+#layout {
+  appearance: auto;
+  width: 60px;
+  height: 28px;
+  padding: 2px;
+  color: var(--ink);
+  font-size: 12px;
+  background: #f2f3f5;
+  border: 0;
+  border-radius: 6px;
+}
+#scrub {
+  margin: 0 6px;
+  min-width: 34px;
+  flex: 1;
+  --from: 0%;
+  --to: 0%;
+  background-size: 100% 4px;
+}
+#scrub::-webkit-slider-thumb {
+  height: 13px;
+  width: 13px;
+  background: var(--accent);
+}
+#speedNow {
+  color: #585e65;
+  font-weight: 550;
+  background: #f1f3f5;
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 5px;
+  letter-spacing: 0;
+}
+#returnLive {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 12px;
+  color: #c34210;
+  background: #fff0e7;
+}
+.actions .select {
+  flex: 1;
+  min-width: 0;
+}
+.actions select {
+  height: 46px;
+  font-size: 13px;
+  padding-left: 37px;
+  padding-right: 25px;
+  text-overflow: ellipsis;
+}
+.actions .select svg {
+  left: 11px;
+  width: 17px;
+}
+.actions .select svg:last-child {
+  left: auto;
+  right: 9px;
+}
+.actions #bump {
+  flex: none;
+  padding: 0 18px;
+  font-size: 13px;
+}
+#bump svg {
+  fill: white;
+  width: 14px;
+}
+.comparison {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 18px 0;
+}
+#editSetup {
+  flex: 1;
+  background: #f1f2f4;
+  border-radius: 9px;
+  padding: 3px;
+}
+#editSetup button {
+  flex: 1;
+  font-size: 12px;
+  height: 30px;
+}
+#editSetup .active {
+  color: #df4a06;
+  background: white;
+  box-shadow: 0 1px 5px #0001;
+}
+#editSetup .active:last-child {
+  color: #2469ce;
+}
+#copy {
+  padding: 0 5px;
+}
+#layout {
+  width: 70px;
+  height: 35px;
+}
+#saved > div,
+#save {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 0;
+}
+#saved > div {
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+#saved > div > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#saved small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+}
+#saved button,
+#save button {
+  width: auto;
+  margin: 0;
+  font-size: 12px;
+}
+#saved button:disabled {
+  opacity: 0.5;
+}
+#save button {
+  background: var(--ink);
+  color: white;
+}
+#save input {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  height: 38px;
+  min-width: 0;
+  padding: 0 10px;
+  cursor: text;
+}
+#controls.tab0 .field {
+  padding-top: 6px;
+  padding-bottom: 4px;
+}
+#layerMenu {
+  max-height: calc(100dvh - 220px);
+  overflow: auto;
+}
+.top {
+  z-index: 5;
+}
+@media (max-height: 820px) {
+  .actions {
+    padding: 12px 18px 15px;
+  }
+  .actions select,
+  .actions button {
+    height: 40px;
+  }
+  #controls.tab0 .field {
+    padding: 3px 0;
+  }
+  .more {
+    margin-top: 8px;
+  }
+  .surface {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .surface select {
+    height: 39px;
+  }
+}
+@media (max-width: 1120px) {
+  #tabs button {
+    font-size: 12px;
+  }
+  #tabs button svg,
+  .subtitle {
+    display: none;
+  }
+  header {
+    gap: 6px;
+  }
+  .actions {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .actions #bump {
+    padding: 0 13px;
+  }
+  .transport {
+    max-width: 66%;
+  }
+  #layerMenu label {
+    padding: 7px;
+  }
+}
+@media (max-width: 930px) {
+  #library span,
+  #compare span,
+  #reset span {
+    display: none;
+  }
+  .transport button {
+    width: 28px;
+  }
+}
+@media (max-width: 860px) {
+  #controls .tn {
+    padding-bottom: 0;
+  }
+  #controls {
+    max-height: 62dvh;
+  }
+  #controls:has(.tn) {
+    max-height: 50dvh;
+  }
+  #tabs button svg {
+    display: block;
+  }
+  #layerMenu {
+    max-height: 255px;
+  }
+  #stage {
+    z-index: 3;
+  }
+  .actions {
+    padding: 12px 20px;
+  }
+  #telemetry {
+    padding: 12px 16px;
+  }
+}
+@media (max-width: 620px) {
+  header {
+    gap: 3px;
+  }
+  header button {
+    padding: 0 5px;
+  }
+  .brand {
+    gap: 4px;
+    font-size: 16px;
+  }
+  .brand svg {
+    height: 16px;
+  }
+  .bike {
+    width: 138px;
+    margin: 0;
+  }
+  .bike svg:first-child {
+    display: none;
+  }
+  .bike select {
+    padding-left: 9px;
+    font-size: 11px;
+  }
+  #guide {
+    display: flex;
+  }
+  .tools {
+    gap: 5px;
+  }
+  .mode,
+  #layers {
+    height: 37px;
+    width: 35px;
+  }
+  .float button {
+    padding: 0 8px;
+    height: 28px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .float {
+    padding: 3px;
+  }
+  #views svg {
+    width: 14px;
+  }
+  .bottom .transport {
+    max-width: none;
+    flex: 1;
+    gap: 0;
+  }
+  .transport button,
+  .transport #pause {
+    width: 25px;
+    height: 28px;
+  }
+  .transport .lucide {
+    width: 14px;
+  }
+  .bottom > .spacer,
+  #minus,
+  #plus {
+    display: none;
+  }
+  #clock {
+    font-size: 10px;
+    width: 42px;
+  }
+  #rate {
+    width: 49px;
+    font-size: 10px;
+  }
+  .teleTitle {
+    font-size: 13px;
+    gap: 6px;
+  }
+  #speedNow,
+  #details,
+  #returnLive {
+    font-size: 10px;
+    padding: 3px;
+  }
+  #tabs button svg {
+    display: none;
+  }
+  .teleTitle strong {
+    max-width: 110px;
+  }
+  .more {
+    margin-top: 12px;
+  }
+  #controls.tab0 {
+    max-height: none;
+  }
+}
+@media (max-width: 400px) {
+  :root {
+    --pad: 10px;
+  }
+  header button {
+    padding: 0 3px !important;
+  }
+  .bike {
+    width: 117px;
+  }
+  .brand {
+    font-size: 14px;
+  }
+  .brand svg {
+    height: 14px;
+  }
+  .top {
+    gap: 3px;
+  }
+  #views button {
+    padding: 0 6px;
+  }
+  #views svg {
+    display: none;
+  }
+}
+.dialogHead {
+  z-index: 5;
+}
+#content .tmIssue {
+  height: auto;
+  white-space: normal;
+  align-items: start;
+  grid-template-columns: 1fr auto;
+}
+#content .tmIssue span {
+  white-space: nowrap;
+}
+#content .tmIssue p {
+  margin: 0;
+}
+.tmScrub input {
+  --from: 0%;
+  --to: 0%;
+  min-width: 40px;
+}
+.tmKpi b,
+.tn-stat > span:first-child {
+  white-space: normal;
+  overflow: visible;
+}
+.tn-stat b > span:first-child {
+  color: inherit;
+  font-size: inherit;
+}
+.tn-stat {
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+.tn-stat b {
+  font-size: 13px;
+}
+#numbers {
+  overflow: auto;
+}
+.tmLegend {
+  flex-wrap: wrap;
+}
+.tmBar {
+  flex-wrap: wrap;
+}
+.tmBar small {
+  white-space: nowrap;
+}
+#content .tmSeg button {
+  height: 30px;
+}
+#controls.tab0 .field:first-of-type label {
+  white-space: nowrap;
+}
+#controls.tab0:has(.more[open]) {
+  justify-content: flex-start;
+}
+#controls.tab0.playback h3 {
+  color: #d24407;
+}
+#controls.tab0.playback input[type='range'] {
+  opacity: 0.85;
+}
+@media (max-width: 700px) {
+  .dialogHead {
+    padding: 10px 12px 10px 16px;
+    font-size: 16px;
+  }
+  #content {
+    padding: 7px 14px 14px;
+  }
+  #content .tmSeg button {
+    padding: 5px 8px;
+  }
+  .tmKpis {
+    gap: 4px;
+  }
+  .tmKpi b {
+    font-size: 13px;
+  }
+  .tmScrub {
+    gap: 3px;
+  }
+  #numbers > div.quad {
+    min-width: 530px;
+  }
+  .tmLegend {
+    gap: 6px;
+  }
+}
+
+.mode span {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .top .mode {
+    width: auto;
+    padding: 0 12px;
+    gap: 7px;
+  }
+  .mode span {
+    display: inline;
+  }
+}

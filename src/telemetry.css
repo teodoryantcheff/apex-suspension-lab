@@ -1,0 +1,300 @@
+/* Telemetry analysis panel. Widens the shared dialog only while telemetry is shown. */
+dialog:has(.tm) {
+  width: min(880px, 96vw);
+}
+.tm {
+  outline: none;
+}
+.tm h3 {
+  display: flex;
+  align-items: baseline;
+}
+.tmBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.tmBar small,
+.tmLegend small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.tmLegend small {
+  text-align: right;
+  max-width: 55%;
+  line-height: 1.3;
+}
+.tmSeg {
+  display: inline-flex;
+  background: #f1f2f4;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+#content .tmSeg button {
+  width: auto;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+#content .tmSeg button.on {
+  background: white;
+  color: var(--ink);
+  box-shadow:
+    0 1px 3px #0001,
+    0 0 0 1px var(--line);
+  font-weight: 600;
+}
+.tmKpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.tmKpi {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tmKpi small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.tmKpi b {
+  font-size: 15px;
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tmKpi span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.tmKpi.warn {
+  border-color: #f0b33a;
+  background: #fff9ec;
+}
+.tmKpi.bad {
+  border-color: #e5484d;
+  background: #fff3f3;
+}
+.tmLegend span.dash:before {
+  background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px);
+}
+.tmLegend span.dot:before {
+  background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 4px);
+}
+.tmLegend span.tick:before {
+  background: #e5484d;
+  width: 3px;
+  height: 9px;
+}
+.tmLegend span[style]:before {
+  background: var(--c);
+}
+.tmLegend span[style].dash:before {
+  background: repeating-linear-gradient(90deg, var(--c) 0 4px, transparent 4px 7px);
+}
+.tmChart {
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+}
+.tmChart svg {
+  width: 100%;
+  display: block;
+}
+.tmChart #trace {
+  margin-top: 5px;
+}
+.tmChart .tmCursor {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  pointer-events: none;
+}
+.tmChart #trace + .tmCursor {
+  top: 5px;
+  height: calc(100% - 5px);
+}
+#tmCharts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 22px;
+}
+#tmCharts > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.tmTick {
+  font-size: 10.5px;
+  fill: #868a92;
+  font-variant-numeric: tabular-nums;
+}
+.tmGrid {
+  stroke: var(--line);
+}
+.tmZero {
+  stroke: #c8cbd1;
+}
+.tmLimit {
+  stroke: #e5484d;
+  stroke-opacity: 0.5;
+  stroke-dasharray: 2 3;
+}
+.tmEvent {
+  stroke: #e5484d;
+  stroke-width: 1.5;
+}
+.tmCur {
+  stroke: var(--ink);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+}
+.tmScrub {
+  position: sticky;
+  bottom: -26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  margin-top: 8px;
+  background: linear-gradient(#fff0, #fff 30%);
+  z-index: 1;
+}
+.tmScrub input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+#content .tmScrub .tmStep {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border-radius: 8px;
+  flex: none;
+  cursor: pointer;
+}
+.tmScrub output {
+  min-width: 56px;
+  text-align: right;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.tmDiag {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+#content .tmIssue {
+  text-align: left;
+  margin: 0;
+  width: auto;
+  border: 1px solid var(--line);
+  border-left: 4px solid #8a8f98;
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: white;
+  font: inherit;
+  color: inherit;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
+  cursor: pointer;
+}
+.tmIssue b {
+  font-size: 13px;
+}
+.tmIssue span {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#content .tmIssue p {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  margin: 3px 0 0;
+}
+#content .tmIssue.bad {
+  border-left-color: #e5484d;
+}
+#content .tmIssue.warn {
+  border-left-color: #f0b33a;
+}
+#content .tmIssue.info {
+  border-left-color: #2f7de1;
+}
+#content .tmIssue.ok {
+  border-left-color: #14a37f;
+  cursor: default;
+}
+.tmDelta {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: #535963;
+  columns: 2;
+}
+#numbers > div.quad {
+  grid-template-columns: 1.45fr repeat(4, 1fr);
+}
+#numbers > div.quad:first-child {
+  padding-left: calc(1.45 / (1.45 + 4) * 100%);
+  grid-template-columns: repeat(4, 1fr);
+}
+#numbers .single.dual {
+  grid-template-columns: 2fr 1fr 1fr;
+}
+.tmActions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#content .tmActions #rerun {
+  width: auto;
+  flex: none;
+  padding-inline: 22px;
+}
+.tmActions small {
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-top: 12px;
+}
+@media (max-width: 700px) {
+  .tmKpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .tmKpi:last-child {
+    grid-column: span 2;
+  }
+  #tmCharts {
+    grid-template-columns: 1fr;
+  }
+  .tmLegend small {
+    display: none;
+  }
+  .tmDelta {
+    columns: 1;
+  }
+  .tmActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #content .tmActions #rerun {
+    width: 100%;
+  }
+}

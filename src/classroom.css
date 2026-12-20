@@ -1,0 +1,433 @@
+#modeSelect {
+  height: 43px;
+  padding: 0;
+}
+#modeSelect select {
+  font-size: 12px;
+  padding: 0 27px 0 34px;
+  border: none;
+  height: 100%;
+  width: 112px;
+}
+#modeSelect:has([value='engineering']:checked) select {
+  width: 136px;
+}
+#modeSelect svg:first-child {
+  left: 10px;
+  width: 17px;
+}
+#modeSelect svg:last-child {
+  right: 8px;
+  width: 14px;
+}
+#lessons {
+  color: #c54308;
+  background: #fff2e9;
+}
+#lessons:hover {
+  background: #ffe5d4;
+}
+#sectionView {
+  z-index: 3;
+}
+dialog:has(#catalog) {
+  width: min(92vw, 780px);
+}
+#catalog {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+#content #catalog button {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  text-align: left;
+  gap: 12px;
+  height: auto;
+  padding: 16px;
+  border-radius: 12px;
+  white-space: normal;
+  justify-content: start;
+}
+#catalog span {
+  color: #de4c09;
+  font-size: 12px;
+  letter-spacing: 1px;
+  margin-top: 1px;
+  font-weight: 650;
+}
+#catalog strong {
+  font-size: 15px;
+  letter-spacing: -0.3px;
+}
+#catalog small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 5px;
+  font-weight: 450;
+}
+#catalog button:hover {
+  background: #fff7f2;
+  border-color: #ffc6a6;
+}
+.inLesson header :is(.bike, #compare, #library, #reset),
+.inLesson #returnLive {
+  display: none;
+}
+.ls-top,
+.ls-bottom,
+.ls-key,
+#lesson label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ls-top {
+  padding: 10px 15px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.ls-top button {
+  padding: 0 7px;
+  height: 34px;
+}
+.ls-index {
+  color: #d84602;
+}
+.ls-exit {
+  background: #f3f4f6;
+}
+.ls-body {
+  flex: 1;
+  overflow: auto;
+  padding: 18px 22px;
+}
+.ls-body h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.8px;
+}
+.ls-body p {
+  margin: 6px 0 15px;
+  color: #535963;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ls-body nav {
+  background: #f0f1f3;
+  border-radius: 10px;
+  padding: 4px;
+}
+.ls-body nav button {
+  flex: 1;
+  font-size: 12px;
+  height: 30px;
+  padding: 0 5px;
+}
+.ls-body nav button[aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 5px #171a241a;
+  color: #c94305;
+}
+.ls-plot {
+  margin-top: 16px;
+}
+.ls-plot label {
+  font-size: 12px;
+  font-weight: 550;
+}
+.ls-plot b {
+  font-size: 13px;
+}
+.ls-plot svg {
+  width: 100%;
+  height: clamp(46px, 7vh, 80px);
+  margin-top: 5px;
+  cursor: crosshair;
+  touch-action: none;
+  overflow: visible;
+}
+.ls-key {
+  justify-content: start;
+  gap: 14px;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 7px 0 16px;
+}
+.ls-key span:before {
+  content: '';
+  display: inline-block;
+  width: 17px;
+  border-top: 2px solid var(--accent);
+  margin: 0 6px 3px 0;
+}
+.ls-key span + span:before {
+  border-top: 2px dashed #969da9;
+}
+.ls-body h4 {
+  font-size: 13px;
+  margin: 12px 0 8px;
+}
+.ls-steps button {
+  width: 100%;
+  font-size: 13px;
+  height: 32px;
+  justify-content: start;
+  gap: 12px;
+}
+.ls-steps small {
+  width: 44px;
+  font-weight: 500;
+  color: #676d78;
+}
+.ls-steps button[aria-current='true'] {
+  background: #fff0e8;
+  color: #c2430a;
+}
+.ls-body .ls-note {
+  margin: 12px 0 0;
+  color: #3a414c;
+}
+.ls-bottom {
+  border-top: 1px solid var(--line);
+  padding: 14px 18px;
+  font-size: 13px;
+  gap: 8px;
+}
+.ls-bottom button {
+  height: 40px;
+}
+.ls-next {
+  flex: 1;
+  background: var(--ink);
+  color: white;
+}
+.ls-next:hover {
+  background: #393d44;
+}
+#controls .more p {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+#controls .more .field {
+  margin-top: 12px;
+}
+#controls .more output {
+  font-size: 12px;
+}
+@media (max-width: 1300px) {
+  .top .mode span {
+    display: none;
+  }
+  .top .mode {
+    padding: 0;
+    width: 43px;
+  }
+}
+@media (max-width: 1170px) {
+  .subtitle {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  #lessons span {
+    display: none;
+  }
+  .top {
+    gap: 5px;
+  }
+}
+@media (max-width: 1010px) {
+  #modeSelect select,
+  #modeSelect:has([value='engineering']:checked) select {
+    width: 40px;
+    color: transparent;
+    padding: 0;
+  }
+  #modeSelect option {
+    color: var(--ink);
+  }
+  #modeSelect svg:last-child {
+    display: none;
+  }
+  #modeSelect svg:first-child {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+@media (max-width: 860px) {
+  #lesson {
+    order: 0;
+  }
+  .ls-body {
+    padding: 16px;
+  }
+  .ls-steps {
+    display: flex;
+    gap: 3px;
+  }
+  .ls-steps button {
+    white-space: normal;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    height: 54px;
+    padding: 0;
+    font-size: 12px;
+  }
+  .ls-plots {
+    display: flex;
+    gap: 19px;
+  }
+  .ls-plot {
+    width: calc(50% - 10px);
+  }
+  .ls-plot label {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .ls-body p {
+    margin-bottom: 6px;
+  }
+  .ls-top {
+    padding: 4px 12px;
+  }
+  .ls-body h2 {
+    font-size: 19px;
+  }
+  .ls-key {
+    margin-bottom: 8px;
+  }
+  .ls-body h4 {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  #catalog {
+    grid-template-columns: 1fr;
+  }
+  #content #catalog button {
+    padding: 12px;
+  }
+  .top .mode,
+  #modeSelect,
+  #modeSelect select,
+  #modeSelect:has([value='engineering']:checked) select {
+    width: 34px;
+    height: 37px;
+  }
+  header #lessons {
+    padding: 0 5px;
+  }
+  header .bike {
+    width: 115px;
+  }
+  #views button {
+    padding: 0 6px;
+  }
+  #views svg {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .brand svg {
+    display: none;
+  }
+  .top {
+    gap: 2px;
+  }
+  .top .mode,
+  #modeSelect,
+  #modeSelect select,
+  #modeSelect:has([value='engineering']:checked) select,
+  #layers {
+    width: 29px;
+  }
+  header .bike {
+    width: 96px;
+  }
+  #views button {
+    padding: 0 4px;
+  }
+}
+@media (max-width: 350px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .brand svg {
+    display: block;
+  }
+  .top .spacer {
+    display: none;
+  }
+  #views {
+    flex: 1;
+  }
+  #views button {
+    flex: 1;
+    padding: 0 2px;
+  }
+}
+#modeSelect {
+  overflow: hidden;
+}
+#modeSelect select {
+  min-width: 0;
+}
+@media (min-width: 861px) and (max-height: 820px) {
+  .ls-top {
+    padding: 5px 12px;
+  }
+  .ls-body {
+    padding: 12px 18px;
+  }
+  .ls-body p {
+    margin: 5px 0 9px;
+  }
+  .ls-plot {
+    margin-top: 10px;
+  }
+  .ls-plot svg {
+    height: 44px;
+  }
+  .ls-steps button {
+    height: 29px;
+  }
+  .ls-key {
+    margin-bottom: 8px;
+  }
+  .ls-bottom {
+    padding: 9px 14px;
+  }
+}
+@media (min-width: 861px) and (max-width: 970px) {
+  #layers span,
+  #layers svg:last-child {
+    display: none;
+  }
+  #layers {
+    width: 43px;
+  }
+}
+@media (max-width: 620px) {
+  #layers span,
+  #layers svg:last-child {
+    display: none;
+  }
+  .top #modeSelect select {
+    width: 100%;
+    padding: 0;
+  }
+}
+
+@media (min-width: 1011px) {
+  #modeSelect:has([value='world']:checked) select {
+    width: 136px;
+  }
+}
