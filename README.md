@@ -99,8 +99,8 @@ The public site is a direct upload from `dist/`. Pushing to GitHub does not rede
 
 ```sh
 npm run build
-npx wrangler pages deploy dist --project-name apex-suspension-lab --branch main
-cf --profile default pages deployments list --project-name apex-suspension-lab --env production --per-page 1
+npx wrangler pages deploy dist --project-name apex-suspension-lab --branch main --profile personal
+cf --profile personal pages deployments list --project-name apex-suspension-lab --env production --per-page 1
 curl -fsSL https://apex-suspension-lab.pages.dev/ | cmp - dist/index.html
 ```
 

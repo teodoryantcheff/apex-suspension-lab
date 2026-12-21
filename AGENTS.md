@@ -14,6 +14,6 @@ This is an offline-capable Three.js application. Use Node.js 22.12 or newer and 
 
 ## Publishing
 
-- Keep credentials, account identifiers, dependencies and generated output out of source control. Confirm the intended Cloudflare profile before publishing. The profile bound to a directory can differ from the one authenticated by `cf auth login`. Use `--profile default` for the latter and leave other profiles unchanged.
-- Production is a direct upload to [apex-suspension-lab.pages.dev](https://apex-suspension-lab.pages.dev/). Use the Pages commands in the README to upload only `dist/` when requested. This version of `cf` supports project management and deployment checks. Use Wrangler for the asset upload. Verify production status and compare the public HTML with the build.
+- Keep credentials, account identifiers, dependencies and generated output out of source control. Confirm the intended Cloudflare profile before publishing. Use `--profile personal` with both `cf` and Wrangler and leave other profiles unchanged. The two tools sign in separately. Renew an expired login with `cf auth create personal` or `npx wrangler auth create personal`, which the account owner approves in a browser.
+- Production is a direct upload to [apex-suspension-lab.pages.dev](https://apex-suspension-lab.pages.dev/). Use the Pages commands in the README to upload only `dist/` when requested. `cf` supports project management and deployment checks but cannot upload Pages files. Use Wrangler for the asset upload. Verify production status and compare the public HTML with the build.
 - The public GitHub repository is `teodoryantcheff/apex-suspension-lab`. Push only the requested branch. Keep the local seed branch private and use the GitHub noreply address for public commits.
