@@ -3,7 +3,6 @@ import { spec } from './setup.js'
 import { mechanical, rearLimit, rearGeometry, rearRatio } from './suspension.js'
 import {
   airDrag,
-  gearLimit,
   gearRatios,
   preset,
   bikes,
@@ -14,6 +13,7 @@ import {
   damping,
   spring,
   stroke,
+  topSpeed,
   massProperties,
 } from './physics.js'
 
@@ -194,7 +194,7 @@ function tiresHTML(p) {
         ) +
         slider(p, 'power') +
         slider(p, 'engine', { hint: 'Retarding force at the rear wheel when the throttle is closed.' }) +
-        `<div class="tn-stats">${stat('Top of gear', 'top', 'km/h')}${stat('Drive at rear', 'drive', 'g')}</div>`,
+        `<div class="tn-stats">${stat('Top speed in gear', 'top', 'km/h')}${stat('Drive at rear', 'drive', 'g')}</div>`,
     ) +
     group(
       'Body position',
@@ -344,7 +344,7 @@ export function tuning(host, p, tab, onChange) {
         put(x + 'grip', fmt(g * factor * 100))
       }
       const gear = gearRatios[p.gear]
-      put('top', fmt(gearLimit(p.name, gear) * 3.6))
+      put('top', fmt(topSpeed(p, gear) * 3.6))
       put('drive', fmt(p.power * gear, 2))
       put('bias', fmt(m.bias * 100, 1))
       put('cgnow', fmt(m.cg))

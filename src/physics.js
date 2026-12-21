@@ -98,7 +98,7 @@ export const surfaces = [
   ['Washboards', 0.78, 24],
 ]
 
-// Illustrative sixth-gear limits in km/h and normalized torque multipliers.
+// Illustrative sixth-gear rev limits in km/h and normalized torque multipliers.
 const gearedSpeed = {
   Supersport: 310,
   'Naked sport': 250,
@@ -122,6 +122,23 @@ export function massProperties(p, shift = p.shift) {
 // Aerodynamic drag in newtons for a road speed in m/s in still air.
 export function airDrag(p, speed) {
   return 0.5 * 1.2 * p.cda * (1 - 0.0022 * p.tuck) * speed * speed
+}
+// Full-throttle thrust in units of bike and rider weight. It stays level in each
+// gear and fades out around the rev limit. Drag is a separate force.
+export function driveForce(p, ratio, speed) {
+  return p.power * ratio * clamp((1.04 - speed / gearLimit(p.name, ratio)) / 0.06, 0, 1)
+}
+// Speed in m/s at which full throttle balances drag on level ground.
+export function topSpeed(p, ratio) {
+  const weight = massProperties(p).mass * G
+  let a = 0,
+    b = 1.04 * gearLimit(p.name, ratio)
+  for (let i = 0; i < 30; i++) {
+    const m = (a + b) / 2
+    if (driveForce(p, ratio, m) * weight > airDrag(p, m)) a = m
+    else b = m
+  }
+  return a
 }
 export function stroke(p, e, x) {
   if (e === 'f') return x / Math.cos(p.rake * rad)
@@ -293,7 +310,7 @@ export class Dynamics {
         ? 0
         : clamp((-predictedPitch - (this.course === 'endo' ? 0.24 : 0.065)) / 0.13, 0, 1)
     const gas = ((control.gas || 0) * (1 - this.driveCut)) / 100
-    const drive = p.power * gas * gear * clamp(1 - (speed / gearLimit(p.name, gear)) ** 4, 0, 1)
+    const drive = gas * driveForce(p, gear, speed)
     this.engineBrake = p.engine * 0.0018 * (1 - gas) * gear * moving
     this.chain = ((drive - this.engineBrake) * weight * p.rr) / 105
     const brakes = [
@@ -372,6 +389,8 @@ export class Dynamics {
     if (speed === 0 && this.g < 0) {
       this.g = thrust = 0
       f.fx = r.fx = 0
+      // A parked bike asks nothing of its tires, even with the brake held on.
+      f.use = r.use = 0
     }
     if (!p.hold) this.speed = clamp(speed + this.g * G * dt, 0, 100)
     this.lateral = f.fy + r.fy

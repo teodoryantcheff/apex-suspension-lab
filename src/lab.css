@@ -705,3 +705,33 @@ header button {
   border-radius: 8px;
   cursor: text;
 }
+#result {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+#result b {
+  color: var(--ink);
+  font-weight: 650;
+}
+#result.stale {
+  opacity: 0.45;
+}
+@media (max-width: 1120px) {
+  .teleTitle {
+    flex-wrap: wrap;
+  }
+  #result {
+    order: 1;
+    flex-basis: 100%;
+    padding: 0;
+    text-align: left;
+  }
+}

@@ -65,6 +65,8 @@ async function editing() {
   await page.waitForFunction((old) => document.querySelector('#overlay').textContent !== old, travel)
   assert.equal(await text(page, '#clock'), '2.10 s')
   assert.match(await text(page, '.teleTitle strong'), /Washboard/)
+  // The outcome of the repeat is shown against the previous run.
+  assert.match(await text(page, '#result'), /Front tire off the road [\d.]+ s/)
   await click(page, '#details')
   await page.waitForFunction(() => document.querySelector('#previous')?.textContent.includes('65 → 110'))
   await click(page, '#close')
@@ -79,6 +81,7 @@ async function editing() {
   await click(page, '#tabs button:first-child')
   await slide(page, 'gas', 20)
   await page.waitForFunction(() => document.querySelector('#clock').textContent === 'Live')
+  assert.equal(await page.isVisible('#result'), false)
   // Reset can be undone.
   await click(page, '#reset')
   await page.waitForFunction(() => !document.querySelector('#toast').hidden)
@@ -100,12 +103,16 @@ async function comparing() {
   for (const [key, value] of [['fk', 4], ['fp', 0], ['fc', 5], ['fhi', 5]]) await slide(page, key, value)
   await run(page, 'panic')
   await click(page, '#moment')
-  await click(page, '#details')
+  await page.waitForFunction(() => /Stopping distance A [\d.]+ m · B [\d.]+ m/.test(document.querySelector('#result').textContent))
+  await click(page, '#result')
   await page.waitForFunction(() => document.querySelectorAll('#tmDiag section').length === 2)
   const [a, b] = await page.locator('#tmDiag section').allTextContents()
   assert.ok(a.startsWith('Setup A') && !a.includes('Front bottoming'))
+  // Braking extends the rear and a parked bike asks nothing of its tires.
+  assert.ok(a.includes('Rear fully extended') && !a.includes('topping out') && !a.includes('saturated'))
   assert.ok(b.startsWith('Setup B') && b.includes('Front bottoming'))
   assert.match(await text(page, '#tmKpis .bad'), /A.*B100/)
+  assert.match(await text(page, '#tmResult'), /ResultABB vs AStopping distance[\d.]+ m[\d.]+ m/)
   await click(page, '#close')
   // The travel headings stay clear of the motion controls.
   await page.waitForFunction(() => document.querySelector('#overlay').textContent.includes('A · F'))

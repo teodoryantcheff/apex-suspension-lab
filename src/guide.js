@@ -41,7 +41,7 @@ const chapters = [
     <p>Pick a compound, then set radius, pressure and temperature separately for each tire. Check hot pressure and grip factor. Use the focus button by the zoom controls to inspect each contact patch.</p>
     <p>Try <b>Trail braking</b> with two starting temperatures. Open <b>View details → Grip</b> and compare front grip demand as lean builds.</p>
     <h3>Drivetrain</h3>
-    <p>Select a gear and adjust power for <b>Corner exit</b>. Check the speed at the top of the gear. Increase engine braking to see how closing the throttle slows the rear wheel.</p>
+    <p>Select a gear and adjust power for <b>Corner exit</b>. Check the top speed in that gear, where full throttle balances air drag. Increase engine braking to see how closing the throttle slows the rear wheel.</p>
     <h3>Body position</h3>
     <p>Shift forward or back, tuck down or lean off to one side. Watch the rider move and check front load and center of mass height. Try the same braking input with the rider farther back.</p>
     <p><b>Drag area</b> sets how strongly the air slows the bike. Tucking reduces it. Try <b>Emergency braking</b> with a small and a large value and compare the stopping distance.</p>`],
@@ -67,6 +67,8 @@ const chapters = [
     <p>Choose a scenario, then press <b>Run</b> to record and play the test. Bump test uses your inputs, starting at 30 km/h if entry speed is below 5 km/h. Other tests script the inputs and entry speed.</p>
     <h3>Pause and replay</h3>
     <p>Drag the timeline or step 10 ms at a time. Live riding keeps the last 12 seconds. Select a playback speed from 0.02× to 2× to override automatic slow motion. Choose <b>Live ride</b> to leave replay.</p>
+    <h3>Read the outcome</h3>
+    <p>The strip below the bike names the main result, such as stopping distance or exit speed. Select it to see every result for the run, with setup B or the previous run beside it.</p>
     <h3>Change and compare</h3>
     <p>Edit a setup, tire or geometry setting during a scenario. It runs again when you let go and stays at the same moment. <b>View details</b> shows the previous run as dashed lines. The line above <b>Run</b> names the last change, with arrows to undo and redo. Moving an input that the scenario scripts, such as the brakes, returns to live riding.</p>
     <h3>Jump to an event</h3>
@@ -103,6 +105,7 @@ const chapters = [
     <h2>Read the results</h2>
     <p>The strip below the bike follows the active setup. <b>Weight distribution</b> splits vertical tire load between front and rear. <b>Grip reserve</b> estimates how much grip remains. <b>Slip</b> means demand exceeds available grip. <b>Lift</b> means the wheel carries almost no load.</p>
     <h3>View details</h3>
+    <p><b>Result</b> lists the outcomes of a scenario. Green marks an improvement and orange a loss. Results without a color depend on what you want from the bike.</p>
     <p>Drag a plot or select an event under <b>Diagnosis</b> to pause at that frame. Use the arrows to step through the recording and check <b>Readout at cursor</b> for exact sample values.</p>
     <p><b>Ride</b> shows travel, travel velocity and tire load. A flat peak at the travel limit suggests bottoming. A drop to zero load means contact was lost.</p>
     <p><b>Grip</b> shows demand, slip angle, acceleration and temperature. At 100% demand the tire has no reserve left.</p>

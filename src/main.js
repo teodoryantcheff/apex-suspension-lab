@@ -87,6 +87,7 @@ const refresh = () => createIcons({ icons })
 import { Player, affectsRun, plan, rideKeys } from './playback.js'
 import { compute } from './compute.js'
 import * as setups from './setup.js'
+import { results } from './results.js'
 import { scenarios } from './runs.js'
 import { tuning } from './tuning.js'
 import { telemetry } from './telemetry.js'
@@ -688,7 +689,28 @@ $('#gauges').innerHTML = ['Front', 'Rear']
   .join('')
 const meters = all('.meter'),
   gaugeText = all('#gauges text')
+// Summarize the run beside its name. A comparison shows both setups.
+let summarized = []
+function showResult() {
+  const el = $('#result')
+  const shown = !!player.course && !labSession
+  el.hidden = !shown
+  if (!shown) return
+  el.classList.toggle('stale', stale)
+  const reference = player.tracks[1] ?? player.previous
+  const sources = [player.tracks[0], reference, player.course]
+  if (sources.every((source, i) => source === summarized[i])) return
+  summarized = sources
+  const [{ label, cells, change }] = results(player.course, sources.slice(0, 2).filter(Boolean))
+  const text = player.tracks[1]
+    ? // Phrases such as "Still at 17 km/h" continue the line here.
+      cells.map((c, i) => 'AB'[i] + ' ' + c.replace(/^S/, 's')).join(' · ')
+    : cells[0] + (change && change !== 'Same' ? ` (${change})` : '')
+  el.innerHTML = `<span>${label}</span> <b>${text}</b>`
+}
+$('#result').onclick = () => $('#details').click()
 function stats(sim) {
+  showResult()
   const { f, r } = sim
   const front = f.normal + r.normal > 0 ? Math.round((100 * f.normal) / (f.normal + r.normal)) : 0
   $('#fw').textContent = front + '%'
@@ -764,6 +786,7 @@ function stats(sim) {
       course,
       finished,
       change: runNote,
+      reference: labSession ? 'Other setup' : 'Previous',
       busy: !!request,
     })
 }

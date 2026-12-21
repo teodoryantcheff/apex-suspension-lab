@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Dynamics, airDrag, calibrate, damping, preset, sag, spring, stroke } from '../src/physics.js'
+import { Dynamics, airDrag, bikes, calibrate, damping, preset, sag, spring, stroke, topSpeed } from '../src/physics.js'
 import { HZ, Player, affectsRun, plan, record } from '../src/playback.js'
 
 const setup = (changes = {}) => ({ ...preset('Supersport'), ...changes })
@@ -88,6 +88,31 @@ test('drag slows a coasting bike with speed squared and shifts load rearward', (
   const stopped = ride({ speed: 0 })
   assert.equal(stopped.speed, 0)
   assert.equal(stopped.drag, 0)
+})
+
+test('a parked bike has no grip demand with the brake held', () => {
+  for (const s of record(setup(), 'panic').filter((s) => s.speed === 0)) assert.ok(s.f.use === 0 && s.r.use === 0)
+})
+
+test('top speed is where full throttle balances drag', () => {
+  // Rated sixth-gear speeds stay within reach in a full tuck.
+  const rated = { Supersport: 310, 'Naked sport': 250, Cruiser: 185 }
+  for (const name in rated) {
+    const p = { ...preset(name), tuck: 100, gear: 6 }
+    const top = topSpeed(p, 0.56) * 3.6
+    assert.ok(Math.abs(top - rated[name]) < 0.04 * rated[name], name)
+    assert.ok(topSpeed({ ...p, cda: 0.9 }, 0.56) * 3.6 < top)
+  }
+  for (const name in bikes) {
+    const p = { ...preset(name), gas: 100, gear: 6, tuck: 100 }
+    const top = topSpeed(p, 0.56)
+    // Approaching from either side closes in on the same speed.
+    for (const offset of [-3, 3]) {
+      const bike = new Dynamics({ ...p, speed: (top + offset) * 3.6 })
+      for (let i = 0; i < 2500; i++) bike.step(0.002)
+      assert.ok(Math.abs(bike.speed - top) < Math.abs(offset), name)
+    }
+  }
 })
 
 test('corner runs begin at the advertised speed', () => {

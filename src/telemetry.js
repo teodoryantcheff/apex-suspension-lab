@@ -1,5 +1,6 @@
 import './telemetry.css'
 import { scenarios } from './runs.js'
+import { results } from './results.js'
 
 // Interactive telemetry for the suspension lab. telemetry(host, state) is called every
 // animation frame while the dialog is open: the DOM skeleton is built once, heavy chart
@@ -354,7 +355,22 @@ function analyse(frames) {
         'Rear bottoming',
         'The shock used all of its stroke. Increase rear spring rate, preload or high-speed compression.',
       )
-    if (f.top)
+    // Weight transfer alone can unload one end until its spring fully extends it.
+    // Damping only affects how quickly that happens. The end stays extended for a
+    // moment after the acceleration stops, which still belongs to the same event.
+    const lasting = (key) => {
+      const e = ev.findLast((e) => e.key === key)
+      return !!e && s.time - e.end < 0.25
+    }
+    if (f.top && (s.g > 0.1 || lasting('fe')))
+      add(
+        'fe',
+        i,
+        'info',
+        'Front fully extended',
+        'Acceleration moved weight rearward and the spring pushed the fork to full extension. Less drive, less front preload or moving the rider forward keeps some travel in reserve.',
+      )
+    else if (f.top)
       add(
         'ft',
         i,
@@ -362,7 +378,15 @@ function analyse(frames) {
         'Front topping out',
         'The fork hit full extension. Add front rebound damping or reduce preload.',
       )
-    if (r.top) add('rt', i, 'warn', 'Rear topping out', 'The shock fully extended. Add rear rebound damping.')
+    if (r.top && (s.g < -0.1 || lasting('re')))
+      add(
+        're',
+        i,
+        'info',
+        'Rear fully extended',
+        'Braking moved weight forward and the spring pushed the shock to full extension. Gentler braking, less rear preload or moving the rider back keeps some travel in reserve.',
+      )
+    else if (r.top) add('rt', i, 'warn', 'Rear topping out', 'The shock fully extended. Add rear rebound damping.')
     if (f.normal / total < 0.03 && r.normal > 0.5 * total && s.g > 0.05)
       add(
         'wh',
@@ -445,17 +469,6 @@ function analyse(frames) {
   return { ev, stats: st }
 }
 
-// Settling time after the last large disturbance (bump tests).
-function settle(frames, e) {
-  if (!frames?.length) return NaN
-  const end = frames[frames.length - 1][e].travel
-  let last = 0
-  frames.forEach((s, i) => {
-    if (Math.abs(s[e].travel - end) > 2) last = i
-  })
-  return frames[last].time - frames[0].time
-}
-
 // ---------- DOM ----------
 const VIEWS = [
   ['Ride', ['travel', 'velocity', 'load']],
@@ -481,6 +494,7 @@ function skeleton(host) {
     <div class="tmSeg" role="tablist">${VIEWS.map(([n], i) => `<button data-view="${i}" class="${i ? '' : 'on'}">${n}</button>`).join('')}</div>
     <div class="spacer"></div><small id="range"></small>
   </div>
+  <div id="tmResult"></div>
   <div class="tmKpis" id="tmKpis"></div>
   <h3>Suspension travel</h3><div class="legend tmLegend" id="tmLegend"></div>
   <div class="tmChart" data-ch="travel"><svg viewBox="0 0 ${W} 118" id="trace"></svg><svg viewBox="0 0 ${W} 118" class="tmCursor"></svg></div>
@@ -510,6 +524,7 @@ export function telemetry(host, opts) {
     course = '',
     finished = false,
     change = '',
+    reference = 'Previous',
     busy = false,
   } = opts || {}
   if (!host) return
@@ -638,6 +653,11 @@ export function telemetry(host, opts) {
     state.ana = analyse(frames)
     state.anaB = compare ? analyse(other) : previous ? analyse(previous) : null
     renderDiag(host, state, compare)
+    renderResult(
+      host,
+      course ? results(course, compare ? [other, frames] : previous ? [frames, previous] : [frames]) : [],
+      compare ? 'B' : reference,
+    )
   }
 
   // Cursor + scrubber
@@ -674,15 +694,15 @@ export function telemetry(host, opts) {
     host,
     compare
       ? [
-          ['A', cur, state.ana, frames],
-          ['B', b, state.anaB, other],
+          ['A', cur, state.ana],
+          ['B', b, state.anaB],
         ]
-      : [['', cur, state.ana, frames]],
+      : [['', cur, state.ana]],
   )
   renderNumbers(host, cur, compare ? b : null)
 }
 
-// Each side is [label, sample at the cursor, analysis, frames].
+// Each side is [label, sample at the cursor, analysis].
 function renderKpis(host, sides) {
   if (!sides[0][1]) return
   const tile = (title, value, sub, level = () => 0) => {
@@ -716,13 +736,25 @@ function renderKpis(host, sides) {
       'Accel range',
       ([, , { stats }]) => num(stats.gMin, 2) + ' … ' + num(stats.gMax, 2) + ' g',
       'lat ' + both(([, , { stats }]) => num(stats.lat, 2)) + ' g',
-    ) +
-    tile(
-      'Settle',
-      ([, , , frames]) =>
-        frames.length > 20 ? num(settle(frames, 'f'), 2) + ' / ' + num(settle(frames, 'r'), 2) + ' s' : '—',
-      'front / rear within 2 mm',
     )
+}
+
+// The first column is the run on screen. With two setups, A comes first and the
+// last column describes B relative to A.
+function renderResult(host, rows, name) {
+  const el = host.querySelector('#tmResult')
+  el.hidden = !rows.length
+  if (!rows.length) return
+  const compare = name === 'B'
+  const pair = rows[0].cells.length > 1
+  const head = compare ? ['A', 'B', 'B vs A'] : pair ? ['This run', name, 'Change'] : ['This run']
+  el.innerHTML = `<table><thead><tr><th scope="col">Result</th>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows
+    .map(({ label, cells, change, better }) => {
+      const shown = compare ? cells.toReversed() : cells
+      const cls = better === null ? '' : better ? 'better' : 'worse'
+      return `<tr><th scope="row">${label}</th>${shown.map((c) => `<td>${c}</td>`).join('')}${pair ? `<td class="${cls}">${change}${cls && `<span class="srOnly"> (${cls})</span>`}</td>` : ''}</tr>`
+    })
+    .join('')}</tbody></table>`
 }
 
 // Live analysis repeats several times a second. Keep the card for an ongoing

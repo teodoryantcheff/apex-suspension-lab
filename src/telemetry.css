@@ -51,9 +51,53 @@ dialog:has(.tm) {
     0 0 0 1px var(--line);
   font-weight: 600;
 }
+#tmResult {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+#tmResult table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+#tmResult :is(th, td) {
+  padding: 7px 0 7px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#tmResult th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+#tmResult tbody th {
+  font-weight: 400;
+}
+#tmResult thead th {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+#tmResult tbody tr:first-child :is(th, td) {
+  font-size: 15px;
+  font-weight: 650;
+}
+#tmResult .better {
+  color: #0b7a5e;
+}
+#tmResult .worse {
+  color: #b4460a;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .tmKpis {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   margin: 12px 0 4px;
 }
@@ -301,9 +345,6 @@ dialog:has(.tm) {
 @media (max-width: 700px) {
   .tmKpis {
     grid-template-columns: repeat(2, 1fr);
-  }
-  .tmKpi:last-child {
-    grid-column: span 2;
   }
   #tmCharts {
     grid-template-columns: 1fr;
