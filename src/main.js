@@ -36,6 +36,8 @@ import {
   RotateCw,
   GraduationCap,
   Sun,
+  Undo2,
+  Redo2,
 } from 'lucide'
 const icons = {
   Motorbike,
@@ -73,6 +75,8 @@ const icons = {
   RotateCw,
   GraduationCap,
   Sun,
+  Undo2,
+  Redo2,
 }
 import { preset, bikes, surfaces, clamp } from './physics.js'
 import { createView } from './view.js'
@@ -80,7 +84,9 @@ const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)]
 const icon = (name) => '<i data-lucide="' + name + '"></i>'
 const refresh = () => createIcons({ icons })
-import { Player, rideKeys } from './playback.js'
+import { Player, affectsRun, plan, rideKeys } from './playback.js'
+import { compute } from './compute.js'
+import * as setups from './setup.js'
 import { scenarios } from './runs.js'
 import { tuning } from './tuning.js'
 import { telemetry } from './telemetry.js'
@@ -99,7 +105,8 @@ let a = preset('Supersport'),
   dirty = true,
   last = 0,
   inspecting = '',
-  analysis = false
+  analysis = false,
+  labSession = null
 let player = new Player(a),
   sim = player.a
 $('#bike').innerHTML = Object.keys(bikes)
@@ -227,12 +234,25 @@ function fields() {
     }
     fields()
     goLive()
+    settle()
   }
   refresh()
 }
-let archived = null
+// A run is calculated in the background. `request` is the one in progress and
+// `stale` marks a recording that no longer matches the edited settings.
+let archived = null,
+  request = null,
+  stale = false,
+  runNote = ''
+function setRequest(next) {
+  request = next
+  $('#runScenario').setAttribute('aria-busy', !!next)
+  dirty = true
+}
 function goLive(resume = true) {
-  if (player.course) archived = { id: player.course, track: player.tracks[0] }
+  if (player.course) archived = { id: player.course, track: player.tracks[0], settings: player.settings }
+  setRequest(null)
+  stale = false
   if (!rateChosen) player.rate = +($('#rate').value = '1')
   player.live(a, b)
   player.previous = null
@@ -245,10 +265,136 @@ function change(key) {
   if (['rake', 'offset', 'trail'].includes(key)) enableLayer('Rake & trail')
   if (['bias', 'cg'].includes(key)) enableLayer('Weight & balance')
   if (['tuck', 'shift', 'hang'].includes(key)) toggle('rider', true)
-  if (player.review || player.a.crash || player.b?.crash || ['fr', 'rr', 'hold'].includes(key)) goLive()
+  const course = request?.course || player.course
+  if (course && affectsRun(course, key)) stale = true
+  else if (request && !player.course) {
+    // The coming run scripts this input. Leave it to finish.
+  } else if (player.review || player.a.crash || player.b?.crash || ['fr', 'rr', 'hold'].includes(key)) goLive()
   dirty = true
+  clearTimeout(settling)
+  if (!dragging) settling = setTimeout(settle, 250)
 }
+
+// An edit is complete when a drag ends or typing stops. It then becomes one undo
+// step and repeats the scenario on screen.
+let settling = 0,
+  dragging = false
+function settle() {
+  clearTimeout(settling)
+  commit()
+  if (stale) run(request?.course || player.course, request ? request.keep : true)
+}
+$('#controls').addEventListener(
+  'pointerdown',
+  (e) => {
+    dragging = !!e.target.closest('input[type="range"],[data-graph]')
+  },
+  true,
+)
+function release() {
+  if (!dragging) return
+  dragging = false
+  // Let the control deliver its last value first.
+  clearTimeout(settling)
+  settling = setTimeout(settle, 0)
+}
+for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, release)
+$('#controls').addEventListener('change', release)
+
+const capture = () => ({ a: { ...a }, b: b && { ...b }, edit })
+const past = [],
+  future = []
+let committed = null
+const sessionKey = 'apex.session.v1'
+function saveSession() {
+  if (labSession) return
+  try {
+    localStorage.setItem(
+      sessionKey,
+      JSON.stringify(setups.packSession({ a, b, edit, scenario: $('#scenario').value })),
+    )
+  } catch {
+    // Private windows can refuse storage. The session still works.
+  }
+}
+function showHistory(text) {
+  $('#undo').disabled = !past.length
+  $('#redo').disabled = !future.length
+  $('#lastEdit').textContent = $('#lastEdit').title = text
+}
+function summarize(from, to) {
+  if (!from.b !== !to.b) return to.b ? 'Comparison opened' : 'Comparison closed'
+  const first = setups.describe(from.a, to.a)
+  if (first || !to.b) return (to.b && !setups.describe(from.b, to.b) ? 'A · ' : '') + first
+  return 'B · ' + setups.describe(from.b, to.b)
+}
+const matches = (x, y) => (x && y ? !setups.changedKeys(x, y).length && x.name === y.name : x === y)
+// Returns whether the setups changed since the last undo step.
+function commit(text) {
+  if (labSession) return false
+  const now = capture()
+  const changed = !matches(committed.a, now.a) || !matches(committed.b, now.b)
+  if (changed) {
+    past.push(committed)
+    if (past.length > 100) past.shift()
+    future.length = 0
+    showHistory(text || summarize(committed, now))
+    $('#toast').hidden = true
+  }
+  committed = now
+  saveSession()
+  return changed
+}
+let toastTimer = 0
+function toast(text, undo = false) {
+  const host = $('#toast')
+  host.querySelector('span').textContent = text
+  host.querySelector('button').hidden = !undo
+  host.hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => (host.hidden = true), undo ? 8000 : 4000)
+}
+$('#toast button').onclick = () => timeTravel(past, future)
+function showComparison() {
+  options.layout = b ? $('#layout').value : 'single'
+  $('#compare').setAttribute('aria-pressed', !!b)
+  $('.comparison').hidden = !b
+}
+// Show replaced setups. Keep the scenario on screen when both are the same bikes.
+function applySetups(course) {
+  if (!course) return rebuild()
+  fields()
+  view.setSeat(a, 0)
+  if (b) view.setSeat(b, 1)
+  stale = true
+  run(course, true)
+}
+function timeTravel(from, to) {
+  if (labSession) return
+  settle()
+  if (!from.length) return
+  const old = committed
+  const course = request?.course || player.course
+  committed = from.pop()
+  to.push(old)
+  a = { ...committed.a }
+  b = committed.b && { ...committed.b }
+  edit = committed.edit
+  $('#bike').value = a.name
+  showComparison()
+  const sameBikes = a.name === old.a.name && !b === !old.b
+  applySetups(sameBikes ? course : '')
+  if (!sameBikes && course && a.name === old.a.name) run(course)
+  const [earlier, later] = from === past ? [committed, old] : [old, committed]
+  showHistory((from === past ? 'Undid: ' : 'Redid: ') + summarize(earlier, later))
+  $('#toast').hidden = true
+  saveSession()
+}
+$('#undo').onclick = () => timeTravel(past, future)
+$('#redo').onclick = () => timeTravel(future, past)
 function rebuild() {
+  setRequest(null)
+  stale = false
   archived = null
   player = new Player(a, b)
   player.rate = +$('#rate').value
@@ -257,11 +403,16 @@ function rebuild() {
   dirty = true
 }
 function reset() {
+  settle()
+  const before = committed
+  const tuned = [before.a, before.b].some((p) => p && !matches(p, preset(p.name)))
   a = preset($('#bike').value)
   if (b) b = { ...a }
   edit = 0
   rebuild()
   setCamera('3D')
+  const text = (before.a.name === a.name ? 'Reset to ' : 'Changed bike to ') + a.name
+  if (commit(text) && tuned) toast(text + '. Your previous setup was replaced.', true)
 }
 $('#bike').onchange = reset
 $('#reset').onclick = () => {
@@ -284,6 +435,7 @@ $('#scenario').innerHTML = Object.entries(scenarios)
   .join('')
 $('#scenario').onchange = () => {
   $('#scenario').title = scenarios[$('#scenario').value][3]
+  if (committed) saveSession()
 }
 $('#scenario').onchange()
 $('#rate').innerHTML = [0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 1.5, 2]
@@ -295,15 +447,48 @@ $('#rate').onchange = () => {
   if (!labSession) rateChosen = true
   player.rate = +$('#rate').value
 }
-function run(course) {
+// With `keep`, repeat the scenario from the current position after an edit.
+async function run(course, keep = false) {
+  if (!labSession) commit()
+  clearTimeout(settling)
+  const current = { course, keep }
+  setRequest(current)
+  const jobs = plan(a, b, course)
+  let tracks
+  try {
+    tracks = await compute(jobs, () => request === current)
+  } catch (error) {
+    console.error(error)
+    if (request !== current) return
+    setRequest(null)
+    toast('The simulation could not finish. Try Run again or reset the setup.')
+    return
+  }
+  // A newer run, live riding or a lesson replaced this one.
+  if (request !== current) return
+  setRequest(null)
+  stale = false
   const wasLive = !player.course
-  player.run(a, b, course)
+  const { position, paused, finished } = player
+  const before =
+    player.course === course ? player.settings : wasLive && archived?.id === course ? archived.settings : []
+  const changes = jobs.map(({ settings }, i) => before[i] && setups.describe(before[i], settings))
+  runNote = changes[edit] || changes.find(Boolean) || ''
+  player.load(jobs, tracks)
   if (wasLive && archived?.id === course) player.previous = archived.track
+  dirty = true
+  if (keep) {
+    // After a finished replay, show the new run from the start.
+    if (!finished) {
+      player.position = Math.min(position, player.last)
+      player.paused = paused
+    }
+    return
+  }
   const demo = demos[course]
   if (demo && (wasLive || !inspecting)) setCamera(demo.camera)
   if (!rateChosen) $('#rate').value = String(demo?.rate ?? (course === 'bump' ? 0.2 : 1))
   player.rate = +$('#rate').value
-  dirty = true
 }
 $('#magnify').onclick = () => {
   options.magnify = !options.magnify
@@ -388,15 +573,30 @@ function toggle(name, value) {
 $('#riderView').onclick = () => toggle('rider', !options.rider)
 $('#cutaway').onclick = () => toggle('cutaway', !options.cutaway)
 $('#compare').onclick = () => {
+  settle()
+  const lost = b && !matches(a, b)
   b = b ? null : { ...a }
   edit = b ? 1 : 0
-  options.layout = b ? $('#layout').value : 'single'
-  $('#compare').setAttribute('aria-pressed', !!b)
-  $('.comparison').hidden = !b
+  showComparison()
   view.rebuildB()
   fields()
-  if (player.course) run(player.course)
-  else goLive(false)
+  if (player.course) {
+    // B starts as a copy of A, so both sides can share the recording.
+    player.tracks = player.tracks.slice(0, 1)
+    player.settings = player.settings.slice(0, 1)
+    if (b) {
+      player.tracks.push(player.tracks[0])
+      player.settings.push(player.settings[0])
+    }
+    if (request) run(request.course, request.keep)
+    dirty = true
+  } else {
+    const pending = request
+    goLive(false)
+    if (pending) run(pending.course)
+  }
+  commit()
+  if (lost) toast('Comparison closed. Setup B was removed.', true)
 }
 $('#layout').onchange = (e) => {
   options.layout = e.target.value
@@ -405,15 +605,19 @@ $('#layout').onchange = (e) => {
 all('#editSetup button').forEach(
   (el, i) =>
     (el.onclick = () => {
+      settle()
       edit = i
       fields()
+      commit()
       dirty = true
     }),
 )
 $('#copy').onclick = () => {
+  settle()
   if (edit) a = { ...b }
   else b = { ...a }
-  rebuild()
+  commit(edit ? 'Copied B to A' : 'Copied A to B')
+  applySetups(request?.course || player.course)
 }
 $('#minus').onclick = () => {
   view.zoom(1.16)
@@ -460,6 +664,13 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#layerMenu,#layers')) menu.hidden = true
 })
 document.addEventListener('keydown', (e) => {
+  const key = e.key.toLowerCase()
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
+    if ($dialog.open || labSession) return
+    e.preventDefault()
+    if (key === 'y' || e.shiftKey) timeTravel(future, past)
+    else timeTravel(past, future)
+  }
   if (e.key === 'Escape') {
     if ($('dialog').open) return
     if (!menu.hidden) menu.hidden = true
@@ -493,10 +704,9 @@ function stats(sim) {
     gaugeText[i].style.fill = w.use > 1 ? '#de3214' : 'currentColor'
   })
   const { paused, finished, position, last, course } = player
-  showMotion(sim)
   if (updateLesson) updateLesson(position)
   if (tab === 0 && !labSession) {
-    const show = !!course || player.review
+    const show = (!!course || player.review) && !stale
     const host = $('#controls')
     if (show || host.classList.contains('playback')) {
       host.classList.toggle('playback', show)
@@ -553,9 +763,18 @@ function stats(sim) {
       },
       course,
       finished,
+      change: runNote,
+      busy: !!request,
     })
 }
-let previousOverlay = ''
+let previousOverlay = '',
+  headingY = 87
+// Place the travel headings below the motion controls when they would collide.
+function placeHeading(center, width) {
+  const motion = $('#motion')
+  const inset = $('#stage').getBoundingClientRect().left - $('#viewport').getBoundingClientRect().left
+  headingY = !motion.hidden && inset + motion.offsetWidth + 8 > center - width / 2 ? 131 : 87
+}
 function diagram({ points, patches, project, W, H, inspect }, sim, side = '') {
   const p = sim.p
   let svg = ''
@@ -740,7 +959,7 @@ function diagram({ points, patches, project, W, H, inspect }, sim, side = '') {
     })
   }
   if (side && !inspect)
-    mini(W / 2, 87, side + ' · F ' + Math.round(sim.f.travel) + ' / R ' + Math.round(sim.r.travel) + ' mm')
+    mini(W / 2, headingY, side + ' · F ' + Math.round(sim.f.travel) + ' / R ' + Math.round(sim.r.travel) + ' mm')
   if (inspect) {
     const w = inspecting === 'Front tire' ? sim.f : sim.r
     mini(
@@ -825,8 +1044,16 @@ function frame(now) {
   if (!$dialog.open) {
     // A paused live scene can preview geometry and terrain edits without
     // rewriting the recorded inputs or advancing the suspension.
-    const preview = (frame, settings) =>
-      player.paused && !player.review && frame ? { ...frame, p: settings } : frame
+    // While a repeat run is on its way, show the edit on the old recording.
+    const preview = (frame, settings) => {
+      if (!frame || !settings) return frame
+      if (stale && player.course && !labSession) {
+        const recorded = Object.fromEntries(rideKeys.filter((k) => k !== 'road').map((k) => [k, frame.p[k]]))
+        return { ...frame, p: { ...settings, ...recorded } }
+      }
+      return player.paused && !player.review ? { ...frame, p: settings } : frame
+    }
+    showMotion((edit && player.b) || sim)
     const magnify = options.magnify && !inspecting && !options.cutaway
     const scene = view.render(
       visualPose(preview(sim, a), magnify),
@@ -835,7 +1062,8 @@ function frame(now) {
     )
     const sectionHost = $('#sectionView')
     sectionHost.hidden = !options.cutaway
-    if (options.cutaway) internals(sectionHost, edit ? player.b : sim)
+    if (options.cutaway) internals(sectionHost, (edit && player.b) || sim)
+    if (scene.b) placeHeading(scene.W / 2, 165)
     let svg = diagram(scene, sim, scene.b ? 'A' : '')
     if (scene.b) {
       svg +=
@@ -857,7 +1085,8 @@ function frame(now) {
         ? `B · ${inspecting} · ${tire.pressure.toFixed(2)} bar · ${Math.round(tire.temperature)} °C`
         : `B · Front ${Math.round(other.f.travel)} mm / Rear ${Math.round(other.r.travel)} mm`
       const width = 24 + label.length * 6.8
-      svg += `<g transform="translate(${scene.W / 2},${inspecting ? 117 : 88})">
+      if (!inspecting) placeHeading(scene.W / 2, width)
+      svg += `<g transform="translate(${scene.W / 2},${inspecting ? 117 : headingY + 1})">
         <rect x="${-width / 2}" y="-12" width="${width}" height="24" rx="6" fill="#eaf3ff" />
         <text y="4" text-anchor="middle" fill="#155297" font-size="12" font-weight="650">${label}</text>
         </g>`
@@ -867,7 +1096,7 @@ function frame(now) {
       previousOverlay = svg
     }
   }
-  stats(edit ? player.b : sim)
+  stats((edit && player.b) || sim)
 }
 function open(title, html) {
   $('.dialogHead strong').textContent = title
@@ -876,6 +1105,8 @@ function open(title, html) {
   $dialog.scrollTop = 0
 }
 $dialog.onclose = () => {
+  // Leaving the catalog cancels a lesson that is still being prepared.
+  if ($('#catalog [aria-busy]')) lessonToken++
   analysis = false
   dirty = true
 }
@@ -888,27 +1119,74 @@ $('#details').onclick = () => {
   open('Telemetry & diagnostics', '')
   dirty = true
 }
+const publicPage = 'https://apex-suspension-lab.pages.dev/'
 $('#library').onclick = () => {
   const key = 'apex.lab.v1'
   let saves = []
   try {
-    saves = JSON.parse(localStorage.getItem(key) || '[]')
+    saves = setups.readSaves(JSON.parse(localStorage.getItem(key) || '[]'))
   } catch {}
   open(
     'Saved setups',
     `<p>Save the current ${b ? (edit ? 'B' : 'A') : ''} configuration in this browser.</p>
     <form id="save"><input aria-label="Setup name" maxlength="42" required placeholder="Setup name"><button>Save</button></form>
-    <div id="saved"></div><p id="storageNote"></p>`,
+    <div class="share">
+      <button id="copyLink">Copy link to ${b ? 'A and B' : 'current setup'}</button>
+      <button id="exportSetups">Export saved</button><button id="importSetups">Import</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="storageNote" role="status"></p><div id="saved"></div>`,
   )
+  const say = (text) => ($('#storageNote').textContent = text)
   function save() {
+    let stored = true
     try {
       localStorage.setItem(key, JSON.stringify(saves))
     } catch {
-      $('#storageNote').textContent = 'Browser storage is disabled. Your setup could not be saved.'
+      stored = false
+      say('Browser storage is unavailable. Export your setups to keep them.')
     }
     list()
+    return stored
+  }
+  $('#copyLink').onclick = async () => {
+    // A local copy cannot be opened from a link, so point to the public page.
+    const page = location.protocol === 'file:' ? publicPage : location.href.split('#')[0]
+    const url = page + '#s=' + setups.encodeLink({ a, b, edit, scenario: $('#scenario').value })
+    try {
+      await navigator.clipboard.writeText(url)
+      say('Link copied. It contains the settings and selected scenario.')
+    } catch {
+      if (!$('#storageNote')) return
+      $('#storageNote').innerHTML = 'Copy this link:<input id="shareLink" readonly aria-label="Setup link">'
+      $('#shareLink').value = url
+      $('#shareLink').select()
+    }
+  }
+  $('#exportSetups').onclick = () => {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([setups.exportFile(saves)], { type: 'application/json' }))
+    link.download = 'apex-setups.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+  }
+  $('#importSetups').onclick = () => $('#importFile').click()
+  $('#importFile').onchange = async (e) => {
+    const [file] = e.target.files
+    if (!file) return
+    const found = setups.importFile(await file.text().catch(() => ''))
+    if (!$('#importFile')) return
+    e.target.value = ''
+    if (!found) return say('That file is not an APEX setup export.')
+    const added = found.filter(
+      (item) => !saves.some((old) => old.name === item.name && matches(old.setup, item.setup)),
+    )
+    saves.unshift(...added)
+    if (save())
+      say(added.length ? `Imported ${added.length} setup${added.length > 1 ? 's' : ''}.` : 'No new setups in that file.')
   }
   function list() {
+    $('#exportSetups').disabled = !saves.length
     $('#saved').replaceChildren()
     saves.forEach(({ name, setup }, i) => {
       const row = document.createElement('div')
@@ -920,12 +1198,15 @@ $('#library').onclick = () => {
       load.disabled = !!b && setup.name !== a.name
       if (load.disabled) load.title = 'Exit comparison first to switch motorcycles'
       load.onclick = () => {
-        const restored = { ...preset(setup.name), ...setup }
+        settle()
+        const course = setup.name === a.name ? request?.course || player.course : ''
+        const restored = { ...setup }
         if (edit) b = restored
         else a = restored
         if (b) for (const k of rideKeys) a[k] = b[k] = restored[k]
         $('#bike').value = a.name
-        rebuild()
+        commit('Loaded ' + name)
+        applySetups(course)
         $dialog.close()
       }
       del.onclick = () => {
@@ -949,8 +1230,8 @@ $('#library').onclick = () => {
   }
   list()
 }
-let labSession = null,
-  lessonRun = null,
+let lessonRun = null,
+  lessonToken = 0,
   updateLesson = null
 function applyLayers(enabled) {
   Object.keys(layers).forEach((key, i) => {
@@ -958,10 +1239,27 @@ function applyLayers(enabled) {
     menu.querySelectorAll('input')[i].checked = layers[key]
   })
 }
-function startLesson(index) {
+// Prepare both recordings before leaving the current ride.
+async function startLesson(index) {
+  const token = ++lessonToken
+  const button = $dialog.open ? $(`[data-lesson="${index}"]`) : $('#lesson .ls-next')
+  button?.setAttribute('aria-busy', true)
+  let prepared
+  try {
+    prepared = await experiment(index, () => token === lessonToken)
+  } catch (error) {
+    console.error(error)
+    if (token === lessonToken) toast('The lesson could not be prepared. Try again.')
+  }
+  button?.removeAttribute('aria-busy')
+  if (!prepared || token !== lessonToken) return
   if ($dialog.open) $dialog.close()
   if (!labSession) {
+    dragging = false
+    settle()
     labSession = {
+      request,
+      stale,
       a,
       b,
       edit,
@@ -972,7 +1270,10 @@ function startLesson(index) {
       overlays: Object.keys(layers).filter((k) => layers[k]),
     }
   }
-  lessonRun = experiment(index)
+  setRequest(null)
+  stale = false
+  $('#toast').hidden = true
+  lessonRun = prepared
   const { lesson } = lessonRun
   document.body.classList.add('inLesson')
   $('#setupPanel').hidden = true
@@ -1013,8 +1314,9 @@ function selectPass(i, replay) {
 }
 function exitLesson() {
   if (!labSession) return
-  const { camera, overlays } = labSession
-  ;({ a, b, player, edit, archived } = labSession)
+  lessonToken++
+  const { camera, overlays, request: pending } = labSession
+  ;({ a, b, player, edit, archived, stale } = labSession)
   Object.assign(options, labSession.options)
   toggle('rider', options.rider)
   toggle('cutaway', options.cutaway)
@@ -1029,6 +1331,7 @@ function exitLesson() {
   fields()
   view.build(a)
   setCamera(camera)
+  if (pending) run(pending.course, pending.keep)
 }
 $('#lessons').onclick = () => {
   open('Guided lessons', catalog())
@@ -1044,5 +1347,39 @@ $('#guide').onclick = () => {
   showGuide($('#content'))
   refresh()
 }
-reset()
+
+function openSession(session) {
+  ;({ a, b, edit } = session)
+  $('#bike').value = a.name
+  if (scenarios[session.scenario]) $('#scenario').value = session.scenario
+  $('#scenario').title = scenarios[$('#scenario').value][3]
+  showComparison()
+  rebuild()
+  setCamera('3D')
+}
+// Shared links carry their settings after the # sign, which browsers keep local.
+function openLink() {
+  if (!location.hash.startsWith('#s=')) return
+  const session = setups.decodeLink(location.hash.slice(3))
+  try {
+    history.replaceState(null, '', location.pathname + location.search)
+  } catch {
+    location.hash = ''
+  }
+  if (!session) return toast('This setup link is incomplete or damaged.')
+  if (labSession) exitLesson()
+  if ($dialog.open) $dialog.close()
+  settle()
+  openSession(session)
+  if (commit('Opened a shared setup')) toast('Opened a shared setup.', true)
+}
+let stored = null
+try {
+  stored = setups.unpackSession(JSON.parse(localStorage.getItem(sessionKey)))
+} catch {}
+openSession(stored ?? { a, b, edit, scenario: 'bump' })
+committed = capture()
+if (stored && (b || !matches(a, preset(a.name)))) showHistory('Restored your last session')
+openLink()
+window.addEventListener('hashchange', openLink)
 requestAnimationFrame(frame)

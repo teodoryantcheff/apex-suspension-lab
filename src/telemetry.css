@@ -196,8 +196,32 @@ dialog:has(.tm) {
 }
 .tmDiag {
   display: grid;
+  gap: 8px 16px;
+}
+.tmDiag[data-sides='2'] {
+  grid-template-columns: 1fr 1fr;
+}
+.tmDiag h4 {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  font-size: 12.5px;
+}
+.tmDiag section + section h4,
+.tmKpi b + b i {
+  color: #2469ce;
+}
+.tmIssues {
+  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 8px;
+}
+.tmKpi i {
+  display: inline-block;
+  width: 14px;
+  font-style: normal;
+  font-size: 11px;
+  color: #df4a06;
 }
 #content .tmIssue {
   text-align: left;
@@ -289,6 +313,9 @@ dialog:has(.tm) {
   }
   .tmDelta {
     columns: 1;
+  }
+  .tmDiag[data-sides='2'] {
+    grid-template-columns: 1fr;
   }
   .tmActions {
     flex-direction: column;

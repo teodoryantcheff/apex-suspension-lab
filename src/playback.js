@@ -44,8 +44,11 @@ export function record(settings, course, minDuration = 0) {
   if (['corner', 'exit', 'curbs', 'slide', 'tuck'].includes(course)) {
     // Settle into the requested corner before arming crash detection.
     // A low-grip setup must start its visible run before any incident.
+    // Hold speed so that drag does not lower the advertised entry speed.
     s.input = { ...s.input, crashes: false }
+    s.p = { ...p, hold: true }
     for (let i = 0; i < 1500; i++) s.step(0.002)
+    s.p = p
     s.input = command(course, 0, p)
     s.time = s.distance = s.north = s.east = s.yaw = s.roll = 0
     s.f.spin = s.r.spin = 0
@@ -58,9 +61,23 @@ export function record(settings, course, minDuration = 0) {
   for (let i = 0; i < Math.ceil(Math.max(seconds, minDuration) * HZ); i++) frames.push(advance(s))
   return frames
 }
+// Settings that a scripted course replaces with its own inputs.
+const scripted = ['speed', 'lean', 'front', 'rear', 'gas', 'steer', 'manual', 'barTorque']
+export const affectsRun = (course, key) => key !== 'hold' && (course === 'bump' || !scripted.includes(key))
+
+// List the recordings needed for a run. Both sides share one duration.
+export function plan(a, b, course) {
+  const setups = [a, b].filter(Boolean)
+  const duration =
+    course === 'bump'
+      ? Math.max(...setups.map((p) => 1 + (3.6 * (p.base + 1800)) / 1000 / (p.speed < 5 ? 30 : p.speed)))
+      : 0
+  return setups.map((p) => ({ settings: { ...p }, course, duration }))
+}
 export class Player {
   constructor(a, b) {
     this.previous = null
+    this.settings = []
     this.rate = 1
     this.paused = false
     this.live(a, b)
@@ -74,15 +91,19 @@ export class Player {
     this.review = false
   }
   run(a, b, id) {
-    if (this.course === id) this.previous = this.tracks[0]
-    else this.previous = null
-    const setups = [a, b].filter(Boolean)
-    const duration =
-      id === 'bump'
-        ? Math.max(...setups.map((p) => 1 + (3.6 * (p.base + 1800)) / 1000 / (p.speed < 5 ? 30 : p.speed)))
-        : 0
-    this.tracks = setups.map((p) => record(p, id, duration))
-    this.course = id
+    const jobs = plan(a, b, id)
+    this.load(
+      jobs,
+      jobs.map((job) => record(job.settings, job.course, job.duration)),
+    )
+  }
+  // Show finished recordings. Keep the last run of the same course for reference.
+  load(jobs, tracks) {
+    const { course } = jobs[0]
+    this.previous = this.course === course ? this.tracks[0] : null
+    this.settings = jobs.map((job) => job.settings)
+    this.tracks = tracks
+    this.course = course
     this.position = 0
     this.review = true
     this.paused = false

@@ -1,5 +1,5 @@
 import { lessons, checkpoints } from './lessons.js'
-import { record } from './playback.js'
+import { compute } from './compute.js'
 import { preset } from './physics.js'
 import './classroom.css'
 const pad = (n) => String(n).padStart(2, '0')
@@ -15,10 +15,10 @@ export function catalog() {
     '</div>'
   )
 }
-export function experiment(index) {
+export async function experiment(index, wanted) {
   const lesson = lessons[index]
   const setups = lesson.choices.map(([, changes]) => ({ ...preset(lesson.bike || 'Supersport'), ...changes }))
-  const tracks = setups.map((p) => record(p, lesson.course))
+  const tracks = await compute(setups.map((settings) => ({ settings, course: lesson.course, duration: 0 })), wanted)
   return { lesson, setups, tracks, index }
 }
 function plot(metric, frames, reference) {

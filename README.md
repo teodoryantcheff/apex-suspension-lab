@@ -8,7 +8,7 @@ Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 brow
 
 ## In-app user guide
 
-Choose **Guide** (the question mark in the top bar) for a first experiment on braking and weight transfer. Select a section in the sidebar or use the section menu on a small screen. The guide covers the four control tabs, camera and overlays, scenario directory, replay, lessons, A/B comparisons, saved setups and telemetry. Opening the guide holds the current frame. Close it with **×** or **Escape** to continue.
+Choose **Guide** (the question mark in the top bar) for a first experiment on braking and weight transfer. Select a section in the sidebar or use the section menu on a small screen. The guide covers the four control tabs, undo, camera and overlays, scenario directory, replay, lessons, A/B comparisons, saved setups and telemetry. Opening the guide holds the current frame. Close it with **×** or **Escape** to continue.
 
 The guide works offline. Its footer shows the package version, Git commit and commit date, with links to [the official repository](https://github.com/teodoryantcheff/apex-suspension-lab) and [teodoryantcheff](https://github.com/teodoryantcheff), the app author. Only opening external links requires a connection. Vite reads the revision at build or dev server startup. Builds from source archives without Git history show the version alone.
 
@@ -35,23 +35,30 @@ npm run build
 
 For development, use `npm run dev` and open the URL printed by Vite.
 
+## Edit, undo and share
+
+- Change a setting while a scenario is on screen and it runs again when you let go. The view stays at the same moment and **View details** draws the previous run as dashed lines. Throttle, brakes, lean and other inputs that the scenario scripts switch back to live riding instead.
+- The line above **Run** names the last change. Use the arrows beside it or Ctrl+Z and Ctrl+Shift+Z to undo and redo, including **Reset**, a change of bike, a loaded setup or a closed comparison.
+- The current setups and scenario are kept in this browser and restored on your next visit.
+- In **Setups**, **Copy link** creates an address containing the active setup, or both sides of a comparison. The settings follow the `#` sign and are not sent to the server. Links copied from an offline page open the public site. **Export saved** and **Import** move saved setups between browsers as a JSON file.
+
 ## Compare your own setups
 
 1. Select **Enduro** and click **Compare**. Setup B starts as a copy of A.
 2. Under **Setup → Rear shock**, increase rebound damping on B. Drag the force curve or use the sliders. Low and high speed refer to suspension movement, independent of road speed.
 3. Choose **Washboard** beside **Run** and play at 0.2×. In **Split**, watch how far the shock extends before the next ridge. Switch to **Ghost** to see how closely the bikes follow each other.
-4. Open **View details** to compare travel, wheel load and grip. Select a diagnostic event or scrub the plots to inspect a particular frame. Step through the recording in 10 ms increments.
-5. Use **Setups** to save the active configuration in this browser. Save B before leaving comparison if you want to keep it. In single-bike mode, repeat a scenario after changing a setting to see the previous run as dashed lines.
+4. Open **View details** to compare travel, wheel load and grip. **Diagnosis** lists the events of A and B separately. Select one or scrub the plots to inspect a particular frame. Step through the recording in 10 ms increments.
+5. Use **Setups** to save the active configuration in this browser. Save B before leaving comparison if you want to keep it. In single-bike mode, change a setting during a scenario to see the previous run as dashed lines.
 
 ## Controls
 
-- **Ride** sets entry speed, throttle, brakes, lean target and surface. Speed changes as you ride. In **More ride settings**, hold the entry speed for a steady experiment or adjust steering trim and bump height.
+- **Ride** sets entry speed, throttle, brakes, lean target and surface. Speed changes as you ride. A coasting bike slows down through air drag. In **More ride settings**, hold the entry speed for a steady experiment without drag or adjust steering trim and bump height.
 - Under **Ride → Steering & stability**, tune the steering damper and frame stiffness. Manual bar torque removes the lean controller above walking speed. Positive torque turns the bars right. Double-click to zero the input. **Simulate loss of control** disables lift intervention and enables first-impact estimates.
 - **Setup** controls the spring, preload, progression and separate compression and rebound damping for each end. Compare static and rider sag, calibrate preload, and adjust fork air gap or rear linkage and shock stroke. Experiment with shim stiffness, seal friction, oil temperature and viscosity, gas pressure and end stops. Rear shock → Linkage also exposes the upper eye offset and front sprocket height.
-- **Tires** includes tire pressure, temperature and compound, plus drivetrain and rider position. **Geometry** adjusts dimensions, masses, ride height, steering and swingarm geometry.
+- **Tires** includes tire pressure, temperature and compound, plus drivetrain, rider position and drag area. **Geometry** adjusts dimensions, masses, ride height, steering and swingarm geometry.
 - Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**. **Cutaway** exposes suspension internals. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. The focus button near zoom cycles through the front tire, rear tire and whole bike.
 - In **Overlays**, green arrows show vertical load, orange shows longitudinal force and blue shows cornering force. Friction circles show how braking or drive shares grip with cornering. The rim marks the modeled limit.
-- Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub, then resume or choose **Live ride**. Editing settings during replay returns to live mode. A and B share ride inputs and the same bike class, with independently adjustable setups.
+- Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub, then resume or choose **Live ride**. Editing a setup during a scenario repeats it. A and B share ride inputs and the same bike class, with independently adjustable setups.
 
 ## Experiments
 
@@ -67,7 +74,7 @@ Run 15 scenarios with any of seven bike classes. Choose Supersport, Naked sport,
 
 ## Model and limits
 
-The simulation integrates chassis heave and pitch, two unsprung masses, wheel spin, longitudinal and lateral velocity, yaw, chassis roll, steering-head rotation, frame twist and the rider’s torso. Steering torque includes wheel gyroscopic effects and aligning torque at the front contact. A balance controller helps track requested lean in assisted mode. It advances in 2 ms steps with finer subdivisions for stiff setups. Recordings sample both bikes at 100 Hz. Suspension travel includes sag and is measured from full extension. Spring rates are effective wheel rates in N/mm. The fork air spring, moving rear shock mounts, cam and rocker, shaft speed and hydraulic losses influence the forces at each hub. A reduced hydraulic model estimates valve opening, seal friction, oil heating, cavitation, damping fade and gas compression. Brake discs and calipers have separate thermal masses, with heat transfer between them. The animation uses disc temperature to control brake glow.
+The simulation integrates chassis heave and pitch, two unsprung masses, wheel spin, longitudinal and lateral velocity, yaw, chassis roll, steering-head rotation, frame twist and the rider’s torso. Steering torque includes wheel gyroscopic effects and aligning torque at the front contact. A balance controller helps track requested lean in assisted mode. It advances in 2 ms steps with finer subdivisions for stiff setups. Recordings sample both bikes at 100 Hz. Suspension travel includes sag and is measured from full extension. Spring rates are effective wheel rates in N/mm. The fork air spring, moving rear shock mounts, cam and rocker, shaft speed and hydraulic losses influence the forces at each hub. A reduced hydraulic model estimates valve opening, seal friction, oil heating, cavitation, damping fade and gas compression. Air drag grows with the square of speed. It acts slightly above the center of mass and falls by up to 22 percent in a full tuck. The drag areas are estimates, still air is assumed and lift is ignored. Brake discs and calipers have separate thermal masses, with heat transfer between them. The animation uses disc temperature to control brake glow.
 
 Each tire has a compliant contact that can unload completely. Slip, camber, surface, temperature and pressure affect the combined force limit. The visual contact patches, tire deformation, anti-squat, gear limits and thermal behavior are approximations. The road is sampled as a height profile. Wheel spin is slowed visually during steady live riding.
 
@@ -79,11 +86,12 @@ The presets and 3D models are original illustrations. The default lift aid trims
 npm test
 npx playwright install chromium
 npm run test:browser
+npm run test:workflow
 # Requires an installed copy of Google Chrome
 npm run test:chrome
 ```
 
-The Node tests cover mechanics, thermal behavior, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
+The Node tests cover mechanics, air drag, thermal behavior, setup links and files, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The workflow test checks automatic repeats, undo, restored sessions, A and B diagnosis, links and files. It builds in a temporary folder and can run beside the other tests. To use a graphics card instead of software rendering, set `CHROMIUM_ARGS`, for example to `--enable-gpu --use-angle=vulkan`. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
 
 ## Cloudflare Pages
 

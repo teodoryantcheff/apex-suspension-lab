@@ -273,10 +273,9 @@ function analyse(frames) {
     if (last && frames[i].time - last.end < 0.25) {
       last.end = frames[i].time
       last.n++
-      last.peakIndex ??= i
       return last
     }
-    const e = { key, start: frames[i].time, end: frames[i].time, index: i, n: 1, sev, title, text }
+    const e = { key, start: frames[i].time, end: frames[i].time, n: 1, sev, title, text }
     ev.push(e)
     return e
   }
@@ -466,6 +465,16 @@ const VIEWS = [
   ['All', CHANNELS.map((c) => c.id)],
 ]
 
+function frameAt(frames, time) {
+  let lo = 0,
+    hi = frames.length - 1
+  while (lo < hi) {
+    const m = (lo + hi) >> 1
+    if (frames[m].time < time) lo = m + 1
+    else hi = m
+  }
+  return lo
+}
 function skeleton(host) {
   host.innerHTML = `<div class="tm">
   <div class="tmBar">
@@ -500,6 +509,8 @@ export function telemetry(host, opts) {
     rerun,
     course = '',
     finished = false,
+    change = '',
+    busy = false,
   } = opts || {}
   if (!host) return
   let root = host.querySelector(':scope > .tm')
@@ -541,15 +552,7 @@ export function telemetry(host, opts) {
         const o = state.opts,
           fr = o.frames
         if (!fr?.length) return
-        const t = state.t0 + ((x - L) / PW) * state.span
-        let lo = 0,
-          hi = fr.length - 1
-        while (lo < hi) {
-          const m = (lo + hi) >> 1
-          if (fr[m].time < t) lo = m + 1
-          else hi = m
-        }
-        o.seek?.(lo)
+        o.seek?.(frameAt(fr, state.t0 + ((x - L) / PW) * state.span))
       }
       move(e)
       chart.onpointermove = move
@@ -580,9 +583,13 @@ export function telemetry(host, opts) {
   // Range label (tests rely on 'Last bump' at a finished bump).
   const label = course === 'bump' && finished ? 'Last bump' : scenarios[course]?.[0] || 'Live'
   host.querySelector('#range').textContent = label + ' · ' + num(span, span < 10 ? 1 : 0) + ' s'
-  host.querySelector('#rerun').textContent = course
-    ? 'Repeat ' + scenarios[course][0].toLowerCase()
-    : 'Run bump test'
+  const rerunButton = host.querySelector('#rerun')
+  rerunButton.setAttribute('aria-busy', busy)
+  rerunButton.textContent = busy
+    ? 'Calculating…'
+    : course
+      ? 'Repeat ' + scenarios[course][0].toLowerCase()
+      : 'Run bump test'
 
   // Rebuild geometry only when data changes.
   const key = [
@@ -627,9 +634,10 @@ export function telemetry(host, opts) {
           ? 'Dashed lines show the previous bump test.'
           : 'Dashed lines show the previous run.'
         : ''
+    if (previous && !compare && change) host.querySelector('#previous').textContent += ' ' + change + '.'
     state.ana = analyse(frames)
     state.anaB = compare ? analyse(other) : previous ? analyse(previous) : null
-    renderDiag(host, state, frames, compare)
+    renderDiag(host, state, compare)
   }
 
   // Cursor + scrubber
@@ -662,74 +670,125 @@ export function telemetry(host, opts) {
   scrub.disabled = frames.length < 2
   host.querySelector('#tmTime').textContent = num(ct - t0, 2) + ' s'
 
-  renderKpis(host, cur, state.ana, frames)
+  renderKpis(
+    host,
+    compare
+      ? [
+          ['A', cur, state.ana, frames],
+          ['B', b, state.anaB, other],
+        ]
+      : [['', cur, state.ana, frames]],
+  )
   renderNumbers(host, cur, compare ? b : null)
 }
 
-function renderKpis(host, s, ana, frames) {
-  if (!s) return
-  const st = ana?.stats,
-    p = s.p || {}
-  const tile = (k, v, sub, cls = '') =>
-    `<div class="tmKpi ${cls}"><small>${k}</small><b>${v}</b><span>${sub}</span></div>`
-  const used = (e) => (p[e + 't'] ? Math.round(((e === 'f' ? st?.fMax : st?.rMax) / p[e + 't']) * 100) : NaN)
-  const fU = used('f'),
-    rU = used('r')
+// Each side is [label, sample at the cursor, analysis, frames].
+function renderKpis(host, sides) {
+  if (!sides[0][1]) return
+  const tile = (title, value, sub, level = () => 0) => {
+    const cls = ['', 'warn', 'bad'][Math.max(...sides.map(level))]
+    const values = sides.map((side) => `<b>${side[0] && `<i>${side[0]}</i>`}${value(side)}</b>`).join('')
+    return `<div class="tmKpi ${cls}"><small>${title}</small>${values}<span>${sub}</span></div>`
+  }
+  const used = ([, s, ana], e) => Math.round((100 * ana.stats[e + 'Max']) / s.p[e + 't'])
+  const both = (fn) => sides.map(fn).join(' / ')
   host.querySelector('#tmKpis').innerHTML =
-    tile('Speed', num(s.speed * 3.6) + ' km/h', 'pitch ' + num(s.pitch * deg, 1) + '°') +
+    tile('Speed', ([, s]) => num(s.speed * 3.6) + ' km/h', 'pitch ' + both(([, s]) => num(s.pitch * deg, 1) + '°')) +
     tile(
       'Travel used',
-      (Number.isFinite(fU) ? fU : '—') + ' / ' + (Number.isFinite(rU) ? rU : '—') + '%',
+      (side) => used(side, 'f') + ' / ' + used(side, 'r') + '%',
       'front / rear peak',
-      fU >= 98 || rU >= 98 ? 'bad' : fU > 90 || rU > 90 ? 'warn' : '',
+      (side) => {
+        const most = Math.max(used(side, 'f'), used(side, 'r'))
+        return most >= 98 ? 2 : most > 90 ? 1 : 0
+      },
     ) +
     tile(
       'Peak grip',
-      pct(st?.fUse) + ' / ' + pct(st?.rUse),
+      ([, , { stats }]) => pct(stats.fUse) + ' / ' + pct(stats.rUse),
       'front / rear',
-      Math.max(st?.fUse || 0, st?.rUse || 0) > 1
-        ? 'bad'
-        : Math.max(st?.fUse || 0, st?.rUse || 0) > 0.85
-          ? 'warn'
-          : '',
+      ([, , { stats }]) => {
+        const most = Math.max(stats.fUse, stats.rUse)
+        return most > 1 ? 2 : most > 0.85 ? 1 : 0
+      },
     ) +
-    tile('Accel range', num(st?.gMin, 2) + ' … ' + num(st?.gMax, 2) + ' g', 'lat ' + num(st?.lat, 2) + ' g') +
+    tile(
+      'Accel range',
+      ([, , { stats }]) => num(stats.gMin, 2) + ' … ' + num(stats.gMax, 2) + ' g',
+      'lat ' + both(([, , { stats }]) => num(stats.lat, 2)) + ' g',
+    ) +
     tile(
       'Settle',
-      frames.length > 20 ? num(settle(frames, 'f'), 2) + ' / ' + num(settle(frames, 'r'), 2) + ' s' : '—',
+      ([, , , frames]) =>
+        frames.length > 20 ? num(settle(frames, 'f'), 2) + ' / ' + num(settle(frames, 'r'), 2) + ' s' : '—',
       'front / rear within 2 mm',
     )
 }
 
-function renderDiag(host, st, frames, compare) {
-  const { ev } = st.ana
-  const el = host.querySelector('#tmDiag')
-  if (!frames.length) {
-    el.innerHTML = '<p>No data yet.</p>'
-    return
+// Live analysis repeats several times a second. Keep the card for an ongoing
+// event in place so that it can still be clicked while its times change.
+const single = ['pk', 'dv'] // these occur at most once per recording
+function updateCards(list, cards, events, t0, seekTo) {
+  const put = (el, text) => {
+    if (el.textContent !== text) el.textContent = text
   }
-  let html = ev.length
-    ? ev
+  const next = events.map((event) => {
+    const { key, sev, title, text, start, end } = event
+    const i = cards.findIndex(
+      ({ event: e }) => e.key === key && (single.includes(key) || (start <= e.end + 0.25 && end >= e.start)),
+    )
+    const card = i < 0 ? { el: document.createElement('button') } : cards.splice(i, 1)[0]
+    const { el } = card
+    if (i < 0) {
+      el.append(...['b', 'span', 'p'].map((tag) => document.createElement(tag)))
+      el.onclick = () => seekTo(card.event.start)
+    }
+    card.event = event
+    el.className = 'tmIssue ' + sev
+    put(el.children[0], title)
+    put(el.children[1], num(start - t0, 2) + ' s' + (end > start ? ' – ' + num(end - t0, 2) + ' s' : ''))
+    put(el.children[2], text)
+    return card
+  })
+  for (const { el } of cards) el.remove()
+  next.forEach(({ el }, i) => {
+    if (list.children[i] !== el) list.insertBefore(el, list.children[i] ?? null)
+  })
+  return next
+}
+function renderDiag(host, st, compare) {
+  const el = host.querySelector('#tmDiag')
+  const names = compare ? ['Setup A', 'Setup B'] : ['']
+  if (el.dataset.sides !== String(names.length)) {
+    el.dataset.sides = names.length
+    el.innerHTML =
+      names
         .map(
-          (e) =>
-            `<button class="tmIssue ${e.sev}" data-i="${e.index}"><b>${e.title}</b><span>${num(e.start - frames[0].time, 2)} s${e.end > e.start ? ' – ' + num(e.end - frames[0].time, 2) + ' s' : ''}</span><p>${e.text}</p></button>`,
+          (name) =>
+            `<section>${name && `<h4>${name}</h4>`}<div class="tmIssues"></div><div class="tmIssue ok"><b>No issues detected</b><p>Travel stayed inside the stroke, both tires kept load and grip demand stayed inside the friction circle.</p></div></section>`,
         )
-        .join('')
-    : '<div class="tmIssue ok"><b>No issues detected</b><p>Travel stayed inside the stroke, both tires kept load and grip demand stayed inside the friction circle.</p></div>'
+        .join('') + '<ul class="tmDelta"></ul>'
+    st.cards = names.map(() => [])
+  }
+  names.forEach((_, i) => {
+    const events = (i ? st.anaB : st.ana).ev
+    const section = el.children[i]
+    st.cards[i] = updateCards(section.querySelector('.tmIssues'), st.cards[i], events, st.t0, (time) =>
+      st.opts.seek?.(frameAt(st.opts.frames, time)),
+    )
+    section.querySelector('.ok').hidden = events.length > 0
+  })
+  let html = ''
   if (st.anaB?.stats && st.ana.stats) {
     const A = st.ana.stats,
-      B = st.anaB.stats,
-      nm = compare ? 'B' : 'previous'
+      B = st.anaB.stats
     const d = (k, l, u, f = 1) => {
       const v = (A[k] - B[k]) * f
-      return `<li>${l}: <b>${v >= 0 ? '+' : ''}${num(v, 1)} ${u}</b> vs ${nm}</li>`
+      return `<li>${l}${compare ? ' (A)' : ''}: <b>${v >= 0 ? '+' : ''}${num(v, 1)} ${u}</b> vs ${compare ? 'B' : 'previous'}</li>`
     }
-    html += `<ul class="tmDelta">${d('fMax', 'Peak front travel', 'mm')}${d('rMax', 'Peak rear travel', 'mm')}${d('vMax', 'Peak travel speed', 'mm/s')}${d('fUse', 'Front grip peak', '%', 100)}${d('rUse', 'Rear grip peak', '%', 100)}</ul>`
+    html = `${d('fMax', 'Peak front travel', 'mm')}${d('rMax', 'Peak rear travel', 'mm')}${d('vMax', 'Peak travel speed', 'mm/s')}${d('fUse', 'Front grip peak', '%', 100)}${d('rUse', 'Rear grip peak', '%', 100)}`
   }
-  el.innerHTML = html
-  el.querySelectorAll('[data-i]').forEach((btn) =>
-    btn.addEventListener('click', () => st.opts.seek?.(+btn.dataset.i)),
-  )
+  el.lastElementChild.innerHTML = html
 }
 
 function renderNumbers(host, s, b) {
@@ -772,6 +831,7 @@ function renderNumbers(host, s, b) {
     pair('Packing', (w) => pct(w.packing || 0)) +
     row('Longitudinal acceleration', (x) => x.g.toFixed(2) + ' g') +
     row('Cornering acceleration', (x) => x.lateral.toFixed(2) + ' g') +
+    row('Aerodynamic drag', (x) => num(x.drag) + ' N') +
     row('Turn radius', (x) => (isFinite(x.radius) && x.speed > 0.1 ? x.radius.toFixed(1) + ' m' : '—')) +
     row('Chassis pitch', (x) => ((x.pitch * 180) / Math.PI).toFixed(1) + '°') +
     row('Lean', (x) => num(x.lean || 0, 1) + '°') +

@@ -107,6 +107,7 @@ try {
   await click('#lesson nav button:nth-child(2)')
   assert.equal(await page.inputValue('#scrub'), checkpoint)
   await click('.ls-next')
+  await page.waitForFunction(() => document.querySelector('#lesson h2').textContent !== 'Countersteering')
   assert.equal(await page.textContent('#lesson h2'), 'Trail braking')
   await click('.ls-exit')
   assert.equal(await page.inputValue('#fhi'), '72')

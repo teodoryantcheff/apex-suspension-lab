@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Dynamics, calibrate, damping, preset, sag, spring, stroke } from '../src/physics.js'
-import { HZ, Player, record } from '../src/playback.js'
+import { Dynamics, airDrag, calibrate, damping, preset, sag, spring, stroke } from '../src/physics.js'
+import { HZ, Player, affectsRun, plan, record } from '../src/playback.js'
 
 const setup = (changes = {}) => ({ ...preset('Supersport'), ...changes })
 function ride(changes) {
@@ -66,7 +66,36 @@ test('gear, engine braking and independent brake controls affect speed and wheel
   assert.ok(engine.speed < coast.speed && engine.chain < 0 && engine.r.slip < 0)
   assert.ok(front.speed < coast.speed && front.f.slip < 0)
   assert.ok(rear.speed < coast.speed && rear.r.slip < 0)
-  assert.equal(ride({ gas: 40, hold: true }).speed, coast.speed)
+  assert.equal(ride({ gas: 40, hold: true }).speed, 80 / 3.6)
+  assert.ok(coast.speed < 80 / 3.6)
+})
+
+test('drag slows a coasting bike with speed squared and shifts load rearward', () => {
+  const p = preset('Supersport')
+  assert.ok(Math.abs(airDrag(p, 60) / airDrag(p, 30) - 4) < 1e-9)
+  assert.ok(airDrag({ ...p, tuck: 100 }, 50) < airDrag(p, 50))
+  const loss = (changes) => (changes.speed ?? 80) / 3.6 - ride(changes).speed
+  const upright = loss({ speed: 200 })
+  assert.ok(upright > 3 * loss({ speed: 100 }))
+  assert.ok(loss({ speed: 200, tuck: 100 }) < upright)
+  // A larger drag area lightens the front at the same speed.
+  const front = (cda) => {
+    const bike = new Dynamics(setup({ speed: 200, cda }))
+    for (let i = 0; i < 100; i++) bike.step(0.002)
+    return bike.f.normal
+  }
+  assert.ok(front(0.8) < front(0.3))
+  const stopped = ride({ speed: 0 })
+  assert.equal(stopped.speed, 0)
+  assert.equal(stopped.drag, 0)
+})
+
+test('corner runs begin at the advertised speed', () => {
+  for (const [course, speed] of [
+    ['corner', 95],
+    ['curbs', 110],
+  ])
+    assert.ok(Math.abs(record(setup(), course)[0].speed * 3.6 - speed) < 0.01, course)
 })
 
 test('steering inputs produce mirrored paths and rider position affects load transfer', () => {
@@ -107,6 +136,8 @@ test('emergency run overrides live controls, tapers rear pressure and stops with
   assert.ok(late.p.front > early.p.front && late.f.travel > early.f.travel)
   assert.ok(frames.every((s) => s.speed >= 0))
   assert.equal(frames.at(-1).speed, 0)
+  // Once stopped, the fork extends to its resting height even with the brake on.
+  assert.ok(Math.abs(frames.at(-1).f.travel - sag(p, 'f')) < 1)
   assert.deepEqual(p, setup({ gas: 60, steer: 2, hold: true }))
 })
 
@@ -231,4 +262,19 @@ test('live review reuses saved states before resuming the two independent motors
   assert.equal(player.a.p.front, 40)
   assert.ok(player.a.speed < tip.speed)
   assert.equal(player.a.time, player.b.time)
+})
+
+test('recordings made elsewhere load like a direct run and keep their settings', () => {
+  const a = setup()
+  const direct = new Player(a, null)
+  direct.run(a, null, 'counter')
+  const player = new Player(a, null)
+  const jobs = plan(a, null, 'counter')
+  a.fk = 30 // later edits must not reach the planned run
+  // Workers return structured clones.
+  player.load(jobs, structuredClone(jobs.map((job) => record(job.settings, job.course, job.duration))))
+  assert.deepEqual(player.tracks, direct.tracks)
+  assert.equal(player.settings[0].fk, preset('Supersport').fk)
+  assert.ok(affectsRun('panic', 'fk') && affectsRun('panic', 'road') && affectsRun('bump', 'speed'))
+  assert.ok(!affectsRun('panic', 'front') && !affectsRun('bump', 'hold'))
 })

@@ -11,6 +11,17 @@ export const bikes = {
   Cruiser: [1640, 32, 142, 705, 300, 45, 535, 135, 105, 22, 32, 330, 322, 1.06, 0.56],
   'Sport touring': [1520, 26, 106, 810, 253, 51, 635, 155, 150, 20, 23, 310, 320, 1.16, 0.78],
 }
+// Illustrative drag areas in m² (drag coefficient × frontal area) with the
+// rider sitting normally. A full tuck removes up to 22 percent.
+const dragArea = {
+  Supersport: 0.36,
+  'Naked sport': 0.48,
+  Enduro: 0.52,
+  Motocross: 0.5,
+  Adventure: 0.56,
+  Cruiser: 0.6,
+  'Sport touring': 0.46,
+}
 export const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
 export const rad = Math.PI / 180
 export function preset(name) {
@@ -34,6 +45,7 @@ export function preset(name) {
     rr,
     mu,
     power,
+    cda: dragArea[name],
     fp: Math.round(((kg + 75) * 9.81 * bias) / 100 / fk - ft * 0.27),
     // Reserve approximately 60 N at the wheel for shock gas preload.
     rp: Math.round(((kg + 75) * 9.81 * (1 - bias / 100) - 60) / rk - rt * 0.26),
@@ -106,6 +118,10 @@ export function massProperties(p, shift = p.shift) {
   const balance = clamp((mass * bias - p.fu) / sprung, 0.06, 0.94)
   const cg = p.cg - (1.6 * p.tuck * p.rider) / mass
   return { mass, bias, sprung, balance, cg }
+}
+// Aerodynamic drag in newtons for a road speed in m/s in still air.
+export function airDrag(p, speed) {
+  return 0.5 * 1.2 * p.cda * (1 - 0.0022 * p.tuck) * speed * speed
 }
 export function stroke(p, e, x) {
   if (e === 'f') return x / Math.cos(p.rake * rad)
@@ -190,7 +206,7 @@ export class Dynamics {
     this.r = newWheel(p, 'r')
     this.distance = this.roll = this.lean = this.pitch = this.pitchRate = this.rollRate = 0
     this.yaw = this.yawRate = this.steer = this.sideSpeed = this.east = this.north = 0
-    this.time = this.heave = this.verticalSpeed = this.g = this.lateral = 0
+    this.time = this.heave = this.verticalSpeed = this.g = this.lateral = this.drag = 0
     readyChassis(this)
     this.obstacle = Infinity
     this.course = ''
@@ -349,9 +365,12 @@ export class Dynamics {
         160,
       )
     }
-    this.g = f.fx + r.fx
+    // Holding the entry speed keeps the ride steady, so it leaves drag out too.
+    this.drag = p.hold ? 0 : airDrag(p, speed)
+    let thrust = f.fx + r.fx
+    this.g = thrust - this.drag / weight
     if (speed === 0 && this.g < 0) {
-      this.g = 0
+      this.g = thrust = 0
       f.fx = r.fx = 0
     }
     if (!p.hold) this.speed = clamp(speed + this.g * G * dt, 0, 100)
@@ -361,7 +380,9 @@ export class Dynamics {
     // Sprung rigid body and two independent unsprung masses. Positive pitch
     // raises the nose. Spring reactions appear with opposite signs at each hub.
     let vertical = -sprung * G,
-      moment = this.g * weight * cg * 0.001 * cos
+      // Tire forces act at the road. Drag acts near the fairing, slightly above
+      // the mass centre until the rider tucks in behind it.
+      moment = (thrust * weight * cg + this.drag * (90 - 0.9 * p.tuck)) * 0.001 * cos
     const resultant = Math.max(1, cos + this.lateral * Math.sin(lean))
     for (let i = 0; i < 2; i++) {
       const w = ends[i],

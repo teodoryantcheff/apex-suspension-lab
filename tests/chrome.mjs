@@ -30,10 +30,14 @@ try {
     await page.evaluate((id) => {
       document.querySelector('#scenario').value = id
       document.querySelector('#runScenario').click()
-      document.querySelector('#moment').click()
     }, course)
+    await page.waitForFunction(() => document.querySelector('#runScenario').getAttribute('aria-busy') === 'false')
+    await page.evaluate(() => document.querySelector('#moment').click())
     await page.waitForFunction(
-      (id) => document.querySelector('#motionValue').textContent.startsWith(id),
+      // The pause button changes in the frame that shows the selected moment.
+      (id) =>
+        document.querySelector('#pause').title === 'Resume simulation' &&
+        document.querySelector('#motionValue').textContent.startsWith(id),
       { counter: 'Left', wobble: 'Right', launch: 'Front', endo: 'Rear' }[course],
     )
     const label = await page.textContent('#motionValue')

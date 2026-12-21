@@ -106,6 +106,13 @@
           ><button><i data-lucide="drafting-compass"></i>Geometry</button>
         </nav>
         <div id="controls"></div>
+        <div class="history">
+          <span id="lastEdit"></span>
+          <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><i data-lucide="undo-2"></i></button>
+          <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
+            <i data-lucide="redo-2"></i>
+          </button>
+        </div>
         <div class="actions">
           <div class="select">
             <i data-lucide="flag"></i
@@ -143,6 +150,7 @@
         </div>
       </section>
     </main>
+    <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
     <dialog aria-labelledby="dialogTitle">
       <div class="dialogHead">
         <strong id="dialogTitle"></strong>

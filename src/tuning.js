@@ -1,6 +1,8 @@
 import './tuning.css'
+import { spec } from './setup.js'
 import { mechanical, rearLimit, rearGeometry, rearRatio } from './suspension.js'
 import {
+  airDrag,
   gearLimit,
   gearRatios,
   preset,
@@ -48,51 +50,6 @@ const ICON = {
   wand: svg('<path d="M4 20 16 8M14 4v3M18 6h-3M19 10v3M21 12h-3"/>'),
 }
 
-// key suffix or full key -> [label, min, max, step, unit]
-const SPEC = {
-  k: ['Spring rate', 4, 45, 0.5, 'N/mm'],
-  p: ['Preload', 0, 65, 1, 'mm'],
-  prog: ['Progression', 0, 60, 1, '%'],
-  t: ['Wheel travel', 80, 330, 1, 'mm'],
-  c: ['Low-speed compression', 5, 120, 1, '%'],
-  hi: ['High-speed compression', 5, 120, 1, '%'],
-  b: ['Low-speed rebound', 5, 120, 1, '%'],
-  hb: ['High-speed rebound', 5, 120, 1, '%'],
-  seal: ['Seal breakaway force', 0, 60, 1, 'N'],
-  viscosity: ['Oil viscosity at 40 °C', 5, 40, 1, 'cSt'],
-  startOil: ['Initial oil temperature', 10, 125, 1, '°C'],
-  shim: ['Shim stiffness', 50, 180, 5, '%'],
-  charge: ['Gas precharge', 0, 18, 0.5, 'bar'],
-  buffer: ['End-stop zone', 0, 30, 1, '%'],
-  mount: ['Upper eye offset', -45, 45, 1, 'mm'],
-  sprocket: ['Front sprocket height', 370, 580, 1, 'mm'],
-  oil: ['Air gap (oil level)', 70, 180, 1, 'mm'],
-  ratio: ['Leverage ratio', 1.8, 3.4, 0.05, ':1'],
-  rising: ['Linkage rising rate', 0, 30, 1, '%'],
-  stroke: ['Shock stroke', 30, 150, 1, 'mm'],
-  r: ['Wheel radius', 270, 380, 1, 'mm'],
-  bar: ['Cold pressure', 1.2, 3.5, 0.05, 'bar'],
-  temp: ['Start temperature', 10, 110, 1, '°C'],
-  u: ['Unsprung mass', 6, 40, 0.5, 'kg'],
-  mu: ['Peak grip', 0.6, 1.5, 0.01, 'µ'],
-  power: ['Drive force', 0.3, 1.3, 0.01, 'g'],
-  engine: ['Engine braking', 0, 100, 1, '%'],
-  shift: ['Fore / aft shift', -150, 150, 1, 'mm'],
-  tuck: ['Tuck', 0, 100, 1, '%'],
-  hang: ['Hang off', -250, 250, 1, 'mm'],
-  base: ['Wheelbase', 1300, 1750, 1, 'mm'],
-  rake: ['Rake angle', 20, 36, 0.1, '°'],
-  offset: ['Triple clamp offset', 0, 70, 0.5, 'mm'],
-  trail: ['Trail', 65, 160, 1, 'mm'],
-  height: ['Seat height', 690, 995, 1, 'mm'],
-  pivot: ['Swingarm pivot height', 300, 560, 1, 'mm'],
-  armAngle: ['Swingarm angle', 0, 22, 0.5, '°'],
-  kg: ['Bike mass', 90, 350, 1, 'kg'],
-  rider: ['Rider mass', 0, 140, 1, 'kg'],
-  bias: ['Front weight bias', 35, 65, 0.5, '%'],
-  cg: ['Center of mass height', 430, 850, 1, 'mm'],
-}
-const spec = (key) => SPEC[key] || SPEC[key.slice(1)]
 const decimals = (step) => (String(step).split('.')[1] || '').length
 const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : '–')
 const base = (p) => preset(bikes[p.name] ? p.name : Object.keys(bikes)[0])
@@ -245,7 +202,8 @@ function tiresHTML(p) {
       slider(p, 'shift', { ends: ['Back', 'Neutral', 'Forward'] }) +
         slider(p, 'tuck', { ends: ['Upright', 'Full tuck'] }) +
         slider(p, 'hang', { ends: ['Left', 'Centered', 'Right'] }) +
-        `<div class="tn-stats">${stat('Front load', 'bias', '%')}${stat('CoM height', 'cgnow', 'mm')}</div>`,
+        slider(p, 'cda', { hint: 'Frontal area × drag coefficient. A full tuck cuts it by 22%.' }) +
+        `<div class="tn-stats">${stat('Front load', 'bias', '%')}${stat('CoM height', 'cgnow', 'mm')}${stat('Drag at 130 km/h', 'drag', 'N')}</div>`,
     )
   )
 }
@@ -390,6 +348,7 @@ export function tuning(host, p, tab, onChange) {
       put('drive', fmt(p.power * gear, 2))
       put('bias', fmt(m.bias * 100, 1))
       put('cgnow', fmt(m.cg))
+      put('drag', fmt(airDrag(p, 130 / 3.6)))
     } else {
       put('axis', fmt(p.offset, 1) + ' off / ' + fmt(trailOf(p)) + ' tr')
       put('arm', fmt(Math.atan2(p.pivot - p.rr, p.base / 2 - 178) / rad + p.armAngle - 11, 1))

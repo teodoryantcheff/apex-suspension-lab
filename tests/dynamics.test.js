@@ -46,12 +46,12 @@ test('wheel extension stays bounded at full brake and returns to equilibrium', (
   assert.ok(Math.abs(s.r.y - s.p.rr) < 15)
   s.p.front = 0
   run(s, 3)
-  assert.ok(Math.abs(s.r.travel - ride().r.travel) < 0.01)
+  assert.ok(Math.abs(s.r.travel - ride({ hold: true }).r.travel) < 0.01)
 })
 test('lean raises suspension load and speed determines turn radius', () => {
   const straight = ride(),
-    a = ride({ lean: 45 }),
-    b = ride({ lean: -45, speed: 160 })
+    a = ride({ lean: 45, hold: true }),
+    b = ride({ lean: -45, speed: 160, hold: true })
   assert.ok(Math.abs(a.lateral - 1) < 0.01 && Math.abs(b.lateral + 1) < 0.01)
   assert.ok(Math.abs(b.radius / a.radius - 4) < 0.01)
   assert.ok(a.f.travel > straight.f.travel && a.r.travel > straight.r.travel)

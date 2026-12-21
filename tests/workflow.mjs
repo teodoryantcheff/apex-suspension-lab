@@ -1,0 +1,195 @@
+// Editing, comparing, undoing and sharing in the standalone page.
+import { chromium } from 'playwright'
+import { build } from 'vite'
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+// Build outside dist so this can run beside the other browser tests.
+const outDir = await mkdtemp(join(tmpdir(), 'apex-'))
+await build({ logLevel: 'warn', build: { outDir, emptyOutDir: true } })
+const url = pathToFileURL(join(outDir, 'index.html')).href
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+  args: (process.env.CHROMIUM_ARGS ?? '--enable-unsafe-swiftshader').split(' '),
+})
+const errors = []
+async function open(address = url, size = { width: 1280, height: 720 }) {
+  const context = await browser.newContext({ deviceScaleFactor: 0.4, viewport: size })
+  await context.setOffline(true)
+  const page = await context.newPage()
+  page.setDefaultTimeout(30000)
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (e) => e.type() === 'error' && errors.push(e.text()))
+  await page.goto(address)
+  await page.waitForSelector('#overlay circle', { state: 'attached' })
+  return page
+}
+// DOM clicks keep these checks independent of rendering speed.
+const click = (page, selector) => page.evaluate((s) => document.querySelector(s).click(), selector)
+const slide = (page, name, value) =>
+  page.evaluate(
+    ([id, value]) => {
+      const el = document.getElementById(id)
+      el.value = value
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    },
+    [name, value],
+  )
+const idle = (page) =>
+  page.waitForFunction(() => document.querySelector('#runScenario').getAttribute('aria-busy') === 'false')
+const run = async (page, id) => {
+  await page.selectOption('#scenario', id)
+  await click(page, '#runScenario')
+  await idle(page)
+  await page.waitForFunction(() => +document.querySelector('#scrub').max > 100)
+}
+const text = (page, selector) => page.textContent(selector)
+const edited = (page, value) =>
+  page.waitForFunction((v) => document.querySelector('#lastEdit').textContent.includes(v), value)
+
+async function editing() {
+  const page = await open()
+  await run(page, 'wash')
+  assert.ok(page.workers().length > 0, 'runs are calculated in a worker')
+  await slide(page, 'scrub', 210)
+  await page.waitForFunction(() => document.querySelector('#clock').textContent === '2.10 s')
+  await click(page, '#tabs button:nth-child(2)')
+  // A setting change repeats the scenario and stays at the same moment.
+  const travel = await text(page, '#overlay')
+  await slide(page, 'fb', 110)
+  await edited(page, 'Front low-speed rebound 65 → 110 %')
+  await idle(page)
+  await page.waitForFunction((old) => document.querySelector('#overlay').textContent !== old, travel)
+  assert.equal(await text(page, '#clock'), '2.10 s')
+  assert.match(await text(page, '.teleTitle strong'), /Washboard/)
+  await click(page, '#details')
+  await page.waitForFunction(() => document.querySelector('#previous')?.textContent.includes('65 → 110'))
+  await click(page, '#close')
+  // Undo returns the value and repeats the run. Redo applies it again.
+  await click(page, '#undo')
+  assert.equal(await page.inputValue('#fb'), '65')
+  await idle(page)
+  assert.equal(await text(page, '#clock'), '2.10 s')
+  await page.keyboard.press('Control+Shift+Z')
+  assert.equal(await page.inputValue('#fb'), '110')
+  // Inputs scripted by the scenario return to live riding.
+  await click(page, '#tabs button:first-child')
+  await slide(page, 'gas', 20)
+  await page.waitForFunction(() => document.querySelector('#clock').textContent === 'Live')
+  // Reset can be undone.
+  await click(page, '#reset')
+  await page.waitForFunction(() => !document.querySelector('#toast').hidden)
+  await click(page, '#toast button')
+  await click(page, '#tabs button:nth-child(2)')
+  assert.equal(await page.inputValue('#fb'), '110')
+  // The session survives a reload.
+  await page.reload()
+  await page.waitForSelector('#overlay circle', { state: 'attached' })
+  await click(page, '#tabs button:nth-child(2)')
+  assert.equal(await page.inputValue('#fb'), '110')
+  console.log('Edits repeat the scenario, undo and survive a reload')
+}
+
+async function comparing() {
+  const page = await open()
+  await click(page, '#compare')
+  await click(page, '#tabs button:nth-child(2)')
+  for (const [key, value] of [['fk', 4], ['fp', 0], ['fc', 5], ['fhi', 5]]) await slide(page, key, value)
+  await run(page, 'panic')
+  await click(page, '#moment')
+  await click(page, '#details')
+  await page.waitForFunction(() => document.querySelectorAll('#tmDiag section').length === 2)
+  const [a, b] = await page.locator('#tmDiag section').allTextContents()
+  assert.ok(a.startsWith('Setup A') && !a.includes('Front bottoming'))
+  assert.ok(b.startsWith('Setup B') && b.includes('Front bottoming'))
+  assert.match(await text(page, '#tmKpis .bad'), /A.*B100/)
+  await click(page, '#close')
+  // The travel headings stay clear of the motion controls.
+  await page.waitForFunction(() => document.querySelector('#overlay').textContent.includes('A · F'))
+  const clear = await page.evaluate(() => {
+    const heading = [...document.querySelectorAll('#overlay text')].find((el) => el.textContent.startsWith('A · F'))
+    const x = heading.previousElementSibling.getBoundingClientRect()
+    const y = document.querySelector('#motion').getBoundingClientRect()
+    return x.left >= y.right || x.top >= y.bottom
+  })
+  assert.ok(clear)
+  // Closing and restoring the comparison keeps B.
+  await click(page, '#compare')
+  assert.equal(await page.isVisible('.comparison'), false)
+  await click(page, '#toast button')
+  assert.equal(await page.inputValue('#fk'), '4')
+  await idle(page)
+  console.log('Comparison diagnoses both setups')
+}
+
+async function live() {
+  const page = await open(url, { width: 1000, height: 700 })
+  await page.selectOption('#road', '4')
+  await slide(page, 'lean', 45)
+  await slide(page, 'speed', 120)
+  await page.waitForTimeout(1500)
+  await click(page, '#details')
+  await page.waitForSelector('#tmDiag .tmIssues button')
+  for (let i = 0; i < 3; i++) {
+    // Press and release at normal speed while the live analysis keeps updating.
+    const card = page.locator('#tmDiag .tmIssues button').first()
+    await card.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    const { x, y } = await card.boundingBox()
+    await page.mouse.move(x + 30, y + 12)
+    await page.mouse.down()
+    await page.waitForTimeout(150)
+    await page.mouse.up()
+    await page.waitForFunction(() => document.querySelector('#pause').title === 'Resume simulation')
+    await click(page, '#returnLive')
+    await page.waitForTimeout(700)
+  }
+  console.log('Live diagnosis cards can be selected')
+}
+
+async function sharing() {
+  const page = await open()
+  await click(page, '#tabs button:nth-child(2)')
+  await slide(page, 'fk', 23.5)
+  await edited(page, '23.5')
+  await page.selectOption('#scenario', 'trail')
+  await click(page, '#library')
+  await page.fill('#save input', 'Firm')
+  await click(page, '#save button')
+  await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error('denied'))))
+  await click(page, '#copyLink')
+  const link = await page.inputValue('#shareLink')
+  assert.match(link, /^https:\/\/apex-suspension-lab\.pages\.dev\/#s=[\w-]+$/)
+  const download = page.waitForEvent('download')
+  await click(page, '#exportSetups')
+  const file = await (await download).path()
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).setups[0].name, 'Firm')
+
+  const other = await open(url + link.slice(link.indexOf('#')))
+  await click(other, '#tabs button:nth-child(2)')
+  assert.equal(await other.inputValue('#fk'), '23.5')
+  assert.equal(await other.inputValue('#scenario'), 'trail')
+  assert.ok(!other.url().includes('#'))
+  await click(other, '#undo')
+  assert.equal(await other.inputValue('#fk'), '19')
+  await click(other, '#library')
+  await other.setInputFiles('#importFile', file)
+  await other.waitForFunction(() => document.querySelector('#saved').textContent.includes('Firm'))
+  await other.setInputFiles('#importFile', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
+  await other.waitForFunction(() => document.querySelector('#storageNote').textContent.includes('not an APEX'))
+  await other.evaluate(() => (location.hash = '#s=broken'))
+  await other.waitForFunction(() => document.querySelector('#toast').textContent.includes('damaged'))
+  console.log('Setups travel by link and file')
+}
+
+try {
+  // Separate pages do not share state. Two at a time keeps software WebGL usable.
+  await Promise.all([editing(), comparing()])
+  await Promise.all([live(), sharing()])
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+  await rm(outDir, { recursive: true, force: true })
+}

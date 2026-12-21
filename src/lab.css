@@ -600,3 +600,108 @@ header button {
     padding: 0 5px;
   }
 }
+.history {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 14px 0 24px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.history span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history button {
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  flex: none;
+}
+.history button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: none;
+}
+.history .lucide {
+  width: 16px;
+}
+.history + .actions {
+  padding-top: 6px;
+}
+[aria-busy='true'] {
+  cursor: progress;
+}
+#runScenario[aria-busy='true'] svg {
+  display: none;
+}
+#runScenario[aria-busy='true']::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff6;
+  border-top-color: white;
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #runScenario[aria-busy='true']::before {
+    animation-duration: 4s;
+  }
+}
+#toast {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 7px 8px 7px 16px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: white;
+  font-size: 13px;
+  box-shadow: 0 8px 30px #15181b40;
+}
+#toast button {
+  height: 32px;
+  color: #ff9a6b;
+}
+#toast button:hover {
+  background: #ffffff1c;
+}
+#toast:has(button[hidden]) {
+  padding-right: 16px;
+}
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+#content .share button {
+  width: auto;
+  margin: 0;
+  font-size: 12px;
+}
+#content #shareLink {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: text;
+}

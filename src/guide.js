@@ -18,16 +18,16 @@ const chapters = [
     <p class="caveat"><b>Model limits</b> · Use these experiments to compare trends. Tire forces, hydraulics, rider motion and crashes are approximations. The presets haven’t been calibrated against real motorcycles. Use bike-specific data for real settings.</p>`],
   ['Ride', 'sliders-horizontal', `
     <h2>Control the bike</h2>
-    <p>Choose a bike class in the top bar. Changing class replaces your current tuning, so save any setup you want to keep first. <b>Reset</b> restores the selected preset and the default view.</p>
+    <p>Choose a bike class in the top bar. Changing class replaces your current tuning. <b>Reset</b> restores the selected preset and the default view. Use the undo arrow above <b>Run</b> to bring a replaced setup back.</p>
     <h3>Rider inputs</h3>
-    <p>Set <b>Entry speed</b> in km/h. Throttle and the two brakes change speed as you ride. Move <b>Lean angle</b> left or right to request a turn. The balance aid steers to reach that angle.</p>
-    <p>Change <b>Road surface</b> and watch grip reserve at the same lean. Under <b>More ride settings</b>, hold entry speed to isolate a change, trim the steering or set the height for Bump test. Textured road changes the appearance.</p>
+    <p>Set <b>Entry speed</b> in km/h. Throttle, the two brakes and air drag change speed as you ride. Move <b>Lean angle</b> left or right to request a turn. The balance aid steers to reach that angle.</p>
+    <p>Change <b>Road surface</b> and watch grip reserve at the same lean. Under <b>More ride settings</b>, hold entry speed to isolate a change without drag, trim the steering or set the height for Bump test. Textured road changes the appearance.</p>
     <h3>Steering &amp; stability</h3>
     <p>Try different steering damper and frame stiffness values in Steering impulse. To steer directly above walking speed, enable <b>Manual bar torque</b>. This replaces lean and trim assistance. Positive torque turns the bars right. Double-click the slider to release it.</p>
     <p><b>Simulate loss of control</b> disables lift intervention and allows simplified falls. Reset after an impact to try again.</p>`],
   ['Setup', 'settings-2', `
     <h2>Tune the suspension</h2>
-    <p>Select <b>Front fork</b> or <b>Rear shock</b>. Change one setting, run <b>Bump test</b> and check how far the wheel moves and how quickly it settles.</p>
+    <p>Select <b>Front fork</b> or <b>Rear shock</b>. Run <b>Bump test</b>, then change one setting. The test repeats when you let go. Check how far the wheel moves and how quickly it settles.</p>
     <h3>Spring and sag</h3>
     <p>Spring rate sets the force needed per millimeter of wheel travel. Progression adds resistance deeper in the stroke. Sag is the travel already used at rest. Compare the bike alone (free sag) with the rider aboard (rider sag).</p>
     <p>Choose a target percentage and press <b>Set preload for target sag</b>. Check the resulting sag and remaining travel before changing damping.</p>
@@ -43,7 +43,8 @@ const chapters = [
     <h3>Drivetrain</h3>
     <p>Select a gear and adjust power for <b>Corner exit</b>. Check the speed at the top of the gear. Increase engine braking to see how closing the throttle slows the rear wheel.</p>
     <h3>Body position</h3>
-    <p>Shift forward or back, tuck down or lean off to one side. Watch the rider move and check front load and center of mass height. Try the same braking input with the rider farther back.</p>`],
+    <p>Shift forward or back, tuck down or lean off to one side. Watch the rider move and check front load and center of mass height. Try the same braking input with the rider farther back.</p>
+    <p><b>Drag area</b> sets how strongly the air slows the bike. Tucking reduces it. Try <b>Emergency braking</b> with a small and a large value and compare the stopping distance.</p>`],
   ['Geometry', 'drafting-compass', `
     <h2>Change the chassis</h2>
     <p>Choose <b>Side</b> and enable <b>Rake &amp; trail</b> in Overlays. Adjust wheelbase, seat height or steering dimensions and watch the construction lines.</p>
@@ -65,7 +66,9 @@ const chapters = [
     <h2>Run a repeatable test</h2>
     <p>Choose a scenario, then press <b>Run</b> to record and play the test. Bump test uses your inputs, starting at 30 km/h if entry speed is below 5 km/h. Other tests script the inputs and entry speed.</p>
     <h3>Pause and replay</h3>
-    <p>Drag the timeline or step 10 ms at a time. Live riding keeps the last 12 seconds. Select a playback speed from 0.02× to 2× to override automatic slow motion. Choose <b>Live ride</b> or edit a setup to leave replay.</p>
+    <p>Drag the timeline or step 10 ms at a time. Live riding keeps the last 12 seconds. Select a playback speed from 0.02× to 2× to override automatic slow motion. Choose <b>Live ride</b> to leave replay.</p>
+    <h3>Change and compare</h3>
+    <p>Edit a setup, tire or geometry setting during a scenario. It runs again when you let go and stays at the same moment. <b>View details</b> shows the previous run as dashed lines. The line above <b>Run</b> names the last change, with arrows to undo and redo. Moving an input that the scenario scripts, such as the brakes, returns to live riding.</p>
     <h3>Jump to an event</h3>
     <p>In Countersteering or Steering impulse, select <b>Opposite lock</b> or <b>Peak wobble</b>. Toggle <b>Steering ×10</b> for true scale. Magnification caps the displayed angle at 25°. Readouts and graphs always use the simulated angle.</p>
     <p>Wheelie and Stoppie use stronger rider shifts and later lift intervention. <b>Peak lift</b> finds maximum clearance or the minimum load if the wheel stays down. Try <b>Peak dive</b> under braking or <b>Landing</b> after a jump. Close Cutaway and tire inspection to see these shortcuts.</p>
@@ -93,7 +96,9 @@ const chapters = [
       <li>Open <b>View details</b>. Check rear travel between ridges. If the shock cannot extend in time, each hit starts deeper in the stroke. This is called packing.</li>
     </ol>
     <h3>Keep a setup</h3>
-    <p>Open <b>Setups</b>, name the active configuration and press <b>Save</b>. Save B before turning off Compare, which keeps only A. <b>Load</b> restores a setup in this browser. Exit comparison to load another bike class. Use <b>Delete</b> then <b>Confirm</b> to remove a save.</p>`],
+    <p>Open <b>Setups</b>, name the active configuration and press <b>Save</b>. Save B before turning off Compare, which keeps only A. <b>Load</b> restores a setup in this browser. Exit comparison to load another bike class. Use <b>Delete</b> then <b>Confirm</b> to remove a save. Your current setups also return when you reopen the page in this browser.</p>
+    <h3>Share a setup</h3>
+    <p>In <b>Setups</b>, choose <b>Copy link</b> to share the current setup or both sides of a comparison. The link holds the settings themselves, so nothing is uploaded. Use <b>Export saved</b> and <b>Import</b> to move your saved setups to another browser.</p>`],
   ['Telemetry', 'activity', `
     <h2>Read the results</h2>
     <p>The strip below the bike follows the active setup. <b>Weight distribution</b> splits vertical tire load between front and rear. <b>Grip reserve</b> estimates how much grip remains. <b>Slip</b> means demand exceeds available grip. <b>Lift</b> means the wheel carries almost no load.</p>
@@ -102,7 +107,7 @@ const chapters = [
     <p><b>Ride</b> shows travel, travel velocity and tire load. A flat peak at the travel limit suggests bottoming. A drop to zero load means contact was lost.</p>
     <p><b>Grip</b> shows demand, slip angle, acceleration and temperature. At 100% demand the tire has no reserve left.</p>
     <p><b>Chassis</b> shows steering, torque, frame twist, roll, speed and pitch. <b>Dampers</b> shows pressure, flow and oil temperature. Choose <b>All</b> to see every channel.</p>
-    <p>Compare A and B at the same cursor position. With one bike, repeat the same scenario after an adjustment to see the previous run as dashed lines.</p>`],
+    <p>Compare A and B at the same cursor position. <b>Diagnosis</b> lists each setup’s events separately. With one bike, adjust a setting during a scenario to see the previous run as dashed lines.</p>`],
 ]
 
 export function showGuide(host) {
