@@ -929,7 +929,8 @@ function diskCap(g, x, y) {
   rod(g, steel, [x, y, 0], [x, y + 4, 0], 46)
   rod(g, graphite, [x, y, 0], [x, y + 6, 0], 26)
 }
-function controls(g, p, dirt, faired, paint) {
+function controls(frame, handlebar, dirt, faired, paint) {
+  const g = handlebar
   const high = dirt ? 185 : faired ? 0 : 105
   for (const s of [-1, 1]) {
     const pt = (x, y, z) => [x, y + high, z * s]
@@ -944,6 +945,7 @@ function controls(g, p, dirt, faired, paint) {
     rod(g, bronze, pt(395, 925, 205), pt(389, 954, 205), 23)
     pipe(g, black, [pt(362, 894, 242), pt(412, 859, 142), [328, 708, 58 * s]], 5)
     if (!dirt) {
+      const g = faired ? frame : handlebar
       const x = faired ? 570 : 403
       pipe(
         g,
@@ -1121,7 +1123,12 @@ export function makeBike(scene, p) {
   const panels = group(frame),
     initialHeight = p.height
   body(panels, paint, p, dirt, faired)
-  controls(frame, p, dirt, faired, paint)
+  // The bars, levers and rider grips rotate about the same inclined
+  // steering axis as the fork. Frame-mounted mirrors stay on the fairing.
+  const steeringHead = group(frame, 338, 802, 0)
+  const handlebar = group(steeringHead, -338, -802, 0)
+  controls(frame, handlebar, dirt, faired, paint)
+  flatten(handlebar)
   shock(spring)
   fender(arm, p.rr, ink, dirt ? 80 : 111, 0.54, 1.98)
   if (!dirt) fender(fork, p.fr, paint, 81, 0.32, 2.1)
@@ -1544,6 +1551,7 @@ export function makeBike(scene, p) {
       steer = Number.isFinite(sim.steer) ? sim.steer : 0
     qRake.setFromAxisAngle(Z, rake)
     qSteer.setFromAxisAngle(Yax, -steer)
+    steeringHead.quaternion.setFromAxisAngle(V(-Math.sin(p.rake * rad), Math.cos(p.rake * rad), 0), -steer)
     fork.position.copy(front.position)
     fork.quaternion.copy(qRake).multiply(qSteer)
     if (Number.isFinite(sim.flex) && sim.flex) fork.quaternion.multiply(qFlex.setFromAxisAngle(X, sim.flex))
@@ -1611,9 +1619,9 @@ export function makeBike(scene, p) {
       for (let i = 0; i < 2; i++)
         grips[i]
           .set(335, 905 + (dirt ? 185 : faired ? 0 : 105), (i ? 1 : -1) * 306)
-          .sub(head)
-          .applyAxisAngle(Yax, -steer)
-          .add(head)
+          .sub(steeringHead.position)
+          .applyQuaternion(steeringHead.quaternion)
+          .add(steeringHead.position)
       const sp = sim.p || p
       // Absolute rider lean beyond the bike's lean reads as hanging off.
       const torsoOffset = Number.isFinite(sim.riderLean)

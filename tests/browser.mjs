@@ -71,7 +71,7 @@ try {
   assert.equal(await page.inputValue('#fhi'), '72')
   await page.selectOption('#scenario', 'trail')
   await page.selectOption('#rate', '0.05')
-  await click('#bump')
+  await click('#runScenario')
   await page.waitForFunction(() => document.querySelector('#scrub').max === '500')
   await slide('scrub', 275)
   await page.waitForFunction(() => document.querySelector('#clock').textContent === '2.75 s')

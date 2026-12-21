@@ -53,9 +53,12 @@ export function command(id, t, p) {
     pulse = (a, b, c, d) => up(a, b) * (1 - up(c, d))
   switch (id) {
     case 'counter':
-      return { lean: (p.turnTarget ?? 30) * up(0.25, 0.42) }
+      return {
+        lean: (p.turnTarget ?? 30) * up(0.25, 0.42),
+        barTorque: -1.5 * (p.turnTarget ?? 30) * pulse(0.24, 0.27, 0.325, 0.365),
+      }
     case 'wobble':
-      return { manual: true, barTorque: 22 * pulse(0.2, 0.21, 0.25, 0.26) }
+      return { manual: true, barTorque: 39 * pulse(0.2, 0.21, 0.25, 0.26) }
     case 'slide':
       return { lean: 42, gas: 100 * pulse(1.7, 1.9, 2.4, 2.4 + (p.release ?? 0.05)), crashes: true }
     case 'tuck':
@@ -75,9 +78,9 @@ export function command(id, t, p) {
     case 'curbs':
       return { lean: 26 }
     case 'launch':
-      return { gas: 100 * pulse(0.22, 0.47, 0.94, 1.27), shift: -250, gear: 1 }
+      return { gas: 100 * pulse(0.22, 0.47, 1.12, 1.47), shift: -310, gear: 1 }
     case 'endo':
-      return { front: 100 * pulse(0.25, 0.55, 0.98, 1.32), shift: 240, powerBrake: 1.13 }
+      return { front: 100 * pulse(0.25, 0.55, 1.15, 1.43), shift: 310, powerBrake: 1.13 }
     case 'bump':
       return { gas: p.gas, front: p.front, rear: p.rear, lean: p.lean }
     default:

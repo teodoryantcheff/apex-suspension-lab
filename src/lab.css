@@ -147,12 +147,12 @@ header button {
   left: auto;
   right: 9px;
 }
-.actions #bump {
+.actions #runScenario {
   flex: none;
   padding: 0 18px;
   font-size: 13px;
 }
-#bump svg {
+#runScenario svg {
   fill: white;
   width: 14px;
 }
@@ -279,7 +279,7 @@ header button {
     padding-left: 14px;
     padding-right: 14px;
   }
-  .actions #bump {
+  .actions #runScenario {
     padding: 0 13px;
   }
   .transport {
@@ -553,5 +553,50 @@ header button {
   }
   .mode span {
     display: inline;
+  }
+}
+#motion {
+  position: absolute;
+  left: 0;
+  top: 54px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  background: #fff;
+  font-size: 12px;
+}
+#motion button {
+  height: 29px;
+  font-size: 12px;
+  padding: 0 9px;
+}
+#motion output {
+  font-weight: 600;
+  padding: 0 7px;
+  font-variant-numeric: tabular-nums;
+}
+#magnify[aria-pressed='true'] {
+  color: #c74000;
+  background: #ffede5;
+}
+#moment {
+  background: #f2f4f6;
+}
+@media (max-width: 620px) {
+  #motion {
+    top: 43px;
+    gap: 0;
+    max-width: 100%;
+    font-size: 10px;
+  }
+  #motion button {
+    font-size: 10px;
+    padding: 0 5px;
+    height: 24px;
+  }
+  #motion output {
+    padding: 0 5px;
   }
 }

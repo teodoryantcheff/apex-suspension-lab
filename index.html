@@ -60,6 +60,17 @@
           </button>
           <div id="layerMenu" class="popup" hidden></div>
         </div>
+        <div class="float" id="motion" hidden>
+          <button
+            id="magnify"
+            aria-pressed="true"
+            title="Toggle steering magnification. Recorded angles stay unchanged."
+          >
+            Steering ×10
+          </button>
+          <output id="motionValue"></output>
+          <button id="moment" title="Pause at this event"></button>
+        </div>
         <div class="bottom tools">
           <div class="float transport">
             <button id="prev" title="Step back"><i data-lucide="step-back"></i></button>
@@ -101,7 +112,7 @@
             ><select id="scenario" aria-label="Scenario"></select
             ><i data-lucide="chevron-down"></i>
           </div>
-          <button id="bump" title="Run scenario"><i data-lucide="play"></i><span>Run</span></button>
+          <button id="runScenario" title="Run scenario"><i data-lucide="play"></i><span>Run</span></button>
         </div>
       </aside>
       <section class="card" id="telemetry">

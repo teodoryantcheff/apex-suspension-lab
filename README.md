@@ -1,5 +1,7 @@
 # APEX Suspension Lab
 
+[Launch the interactive lab](https://apex-suspension-lab.pages.dev/)
+
 Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 browser. Open `dist/index.html` after building for a standalone offline copy. Three.js generates the motorcycles, rider and terrain. Assets and fonts are bundled.
 
 ![APEX engineering view with the front fork cutaway and trail braking lesson](assets/trail-braking.png)
@@ -9,6 +11,12 @@ Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 brow
 Open **Lessons** and select **Countersteering**. Choose **Opposite input** to pause when the bars point briefly away from the requested turn. Switch between 15° and 35° at the same instant, then select **Settle into the turn** to see how the front wheel comes back around. Drag either graph to move through the run. The orange line follows the bike on screen and the dashed line shows the other setting.
 
 The ten experiments cover countersteering, trail braking, rebound packing, bottoming, chain pull and squat, rear grip recovery, tire compliance, rider position, bumps at lean and steering wobble. Each uses its own preset. Exiting restores your original ride, including an active A/B comparison.
+
+## Slow-motion demonstrations
+
+Choose a scenario beside **Run**. Countersteering and Steering impulse start in front view at 0.1×. **Steering ×10** magnifies the wheel, bars and hand movement up to a 25° display limit. Click it for true scale. The readouts and graphs always use the simulated angles. Choose **Opposite lock** or **Peak wobble** to freeze the largest deflection.
+
+Wheelie and Stoppie start in side view at 0.5×. They use stronger rider shifts and a later lift intervention than live riding. **Peak lift** jumps to the highest clearance between the unloaded tire and road. Lift depends on geometry, power and grip. If the tire stays planted, **No lift · Min load** jumps to the lowest wheel load instead. Emergency braking and Motocross jump also have shortcuts for peak dive and landing. A manually selected playback speed takes precedence.
 
 ## Build and run
 
@@ -65,10 +73,22 @@ The presets and 3D models are original illustrations. The default lift aid trims
 npm test
 npx playwright install chromium
 npm run test:browser
+# Requires an installed copy of Google Chrome
+npm run test:chrome
 ```
 
-The Node tests cover mechanics, thermal behavior, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The Node tests cover mechanics, thermal behavior, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
 
+## Cloudflare Pages
+
+The public site is a direct upload from `dist/`. Pushing to GitHub does not redeploy the site. With Cloudflare Pages access configured for Wrangler and the Cloudflare CLI, publish and check the production build with the following commands.
+
+```sh
+npm run build
+npx wrangler pages deploy dist --project-name apex-suspension-lab --branch main
+cf pages deployments list --project-name apex-suspension-lab --env production --per-page 1
+curl -fsSL https://apex-suspension-lab.pages.dev/ | cmp - dist/index.html
+```
 
 ## Dependencies
 

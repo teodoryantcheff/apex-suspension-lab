@@ -268,8 +268,14 @@ export class Dynamics {
     // approaches the demo limit. The unassisted mode can roll over.
     const freeLift = control.crashes ?? p.crashes
     const predictedPitch = this.pitch + 0.11 * this.pitchRate
-    this.driveCut = freeLift || f.normal > 0 ? 0 : clamp((predictedPitch - 0.17) / 0.15, 0, 1)
-    this.brakeCut = freeLift || r.normal > 0 ? 0 : clamp((-predictedPitch - 0.065) / 0.13, 0, 1)
+    this.driveCut =
+      freeLift || f.normal > 0
+        ? 0
+        : clamp((predictedPitch - (this.course === 'launch' ? 0.34 : 0.17)) / 0.15, 0, 1)
+    this.brakeCut =
+      freeLift || r.normal > 0
+        ? 0
+        : clamp((-predictedPitch - (this.course === 'endo' ? 0.24 : 0.065)) / 0.13, 0, 1)
     const gas = ((control.gas || 0) * (1 - this.driveCut)) / 100
     const drive = p.power * gas * gear * clamp(1 - (speed / gearLimit(p.name, gear)) ** 4, 0, 1)
     this.engineBrake = p.engine * 0.0018 * (1 - gas) * gear * moving

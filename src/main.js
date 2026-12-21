@@ -85,10 +85,11 @@ import { scenarios } from './runs.js'
 import { tuning } from './tuning.js'
 import { telemetry } from './telemetry.js'
 import './lab.css'
+import { demos, lift, peakIndex, visualPose } from './motion.js'
 import { catalog, experiment, showLesson } from './classroom.js'
 import { internals } from './internals.js'
 const $dialog = $('dialog')
-const options = { mode: 'studio', layout: 'single', rider: false, cutaway: false, road: false }
+const options = { magnify: true, mode: 'studio', layout: 'single', rider: false, cutaway: false, road: false }
 let a = preset('Supersport'),
   b = null,
   edit = 0,
@@ -271,6 +272,7 @@ $('#reset').onclick = () => {
   $('#rate').value = '1'
   $('#scenario').value = 'bump'
   options.mode = $('#sceneMode').value = 'studio'
+  options.magnify = true
   options.road = false
   toggle('rider', false)
   toggle('cutaway', false)
@@ -296,11 +298,46 @@ function run(course) {
   const wasLive = !player.course
   player.run(a, b, course)
   if (wasLive && archived?.id === course) player.previous = archived.track
-  if (!rateChosen) $('#rate').value = course === 'bump' ? '0.2' : '1'
+  const demo = demos[course]
+  if (demo && (wasLive || !inspecting)) setCamera(demo.camera)
+  if (!rateChosen) $('#rate').value = String(demo?.rate ?? (course === 'bump' ? 0.2 : 1))
   player.rate = +$('#rate').value
   dirty = true
 }
-$('#bump').onclick = () => run($('#scenario').value)
+$('#magnify').onclick = () => {
+  options.magnify = !options.magnify
+  dirty = true
+}
+$('#moment').onclick = () => {
+  const demo = demos[player.course]
+  if (demo) seek(peakIndex(player.tracks[edit], demo))
+}
+function showMotion(s) {
+  const demo = demos[player.course]
+  $('#motion').hidden = !demo || !!inspecting || options.cutaway
+  if (!demo) return
+  const mag = $('#magnify')
+  mag.hidden = !demo.steering
+  mag.setAttribute('aria-pressed', options.magnify)
+  mag.textContent = options.magnify ? 'Steering ×10' : 'Steering ×1'
+  const track = player.tracks[edit]
+  const grounded = demo.end && !lift(track[peakIndex(track, demo)], demo.end)
+  const angle = (s.steer * 180) / Math.PI
+  $('#motionValue').textContent =
+    (b ? (edit ? 'B · ' : 'A · ') : '') +
+    (demo.steering
+      ? Math.abs(angle) < 0.005
+        ? 'Straight'
+        : (angle < 0 ? 'Left ' : 'Right ') + Math.abs(angle).toFixed(2) + '°'
+      : demo.end
+        ? (demo.end === 'f' ? 'Front' : 'Rear') +
+          (grounded
+            ? ' load ' + Math.round(s[demo.end].normal) + ' N'
+            : ' lift ' + Math.round(lift(s, demo.end)) + ' mm')
+        : 'Fork ' + Math.round(s.f.travel) + ' mm')
+  $('#moment').textContent = (grounded ? 'No lift · Min load' : demo.title) + ' ↦'
+}
+$('#runScenario').onclick = () => run($('#scenario').value)
 $('#returnLive').onclick = () => goLive()
 function seek(i) {
   player.seek(i)
@@ -455,6 +492,7 @@ function stats(sim) {
     gaugeText[i].style.fill = w.use > 1 ? '#de3214' : 'currentColor'
   })
   const { paused, finished, position, last, course } = player
+  showMotion(sim)
   if (updateLesson) updateLesson(position)
   if (tab === 0 && !labSession) {
     const show = !!course || player.review
@@ -571,7 +609,13 @@ function diagram({ points, patches, project, W, H, inspect }, sim, side = '') {
         width = compact ? 85 : 106,
         h = compact ? 45 : 58
       const cx = clamp(x + dir * W * 0.247, width / 2 + W * 0.04, W * 0.96 - width / 2)
-      const cy = clamp(y - H * (compact ? 0.24 : 0.144), compact ? 99 : 121, H - h - 52)
+      const belowDemo =
+        demos[sim.course] && !options.cutaway && side !== 'B' && cx - width / 2 < (compact ? 320 : 395)
+      const cy = clamp(
+        y - H * (compact ? 0.24 : 0.144),
+        belowDemo ? (compact ? 133 : 156) : compact ? 99 : 121,
+        H - h - 52,
+      )
       const edge = cx - dir * width * 0.5,
         elbow = x + dir * Math.min(Math.abs(edge - x) * 0.78, Math.abs(y - cy) * 1.25)
       svg += `<path d="M${x},${y} L${elbow},${cy} H${edge}" stroke="#777b83" stroke-width="1.2" fill="none"/>`
@@ -739,6 +783,14 @@ function diagram({ points, patches, project, W, H, inspect }, sim, side = '') {
     const [x, y] = project(points[focus])
     svg += `<circle cx="${x}" cy="${y}" r="18" stroke="#fff" stroke-width="4" fill="none"/><circle cx="${x}" cy="${y}" r="18" stroke="#ff5407" stroke-width="2.5" fill="#ff540721"/>`
   }
+  const lifting = demos[sim.course]?.end
+  if (lifting && !inspect && !sim.crash && lift(sim, lifting) > 10) {
+    const patch = patches[lifting === 'f' ? 0 : 1]
+    const ground = project(patch),
+      wheel = project(patch.clone().setY(patch.y + lift(sim, lifting)))
+    line(ground, wheel, '#f9570d', '4 2')
+    for (const [x, y] of [ground, wheel]) line([x - 9, y], [x + 9, y], '#f9570d')
+  }
   if (sim.crash)
     mini(W / 2, H - 87, 'Simulated ' + sim.crash.toLowerCase() + ' · ' + sim.crashAge.toFixed(2) + ' s')
   else if (sim.driveCut > 0.03 || sim.brakeCut > 0.03)
@@ -773,7 +825,12 @@ function frame(now) {
     // rewriting the recorded inputs or advancing the suspension.
     const preview = (frame, settings) =>
       player.paused && !player.review && frame ? { ...frame, p: settings } : frame
-    const scene = view.render(preview(sim, a), preview(player.b, b), options)
+    const magnify = options.magnify && !inspecting && !options.cutaway
+    const scene = view.render(
+      visualPose(preview(sim, a), magnify),
+      visualPose(preview(player.b, b), magnify),
+      options,
+    )
     const sectionHost = $('#sectionView')
     sectionHost.hidden = !options.cutaway
     if (options.cutaway) internals(sectionHost, edit ? player.b : sim)
@@ -987,6 +1044,7 @@ $('#guide').onclick = () =>
 <h3>Guided lessons</h3><p>Choose Lessons to try a controlled experiment. Select a moment or drag either chart. Orange follows the displayed bike. The dashed trace shows the alternative setup. Switching settings pauses at the same time. Exit lesson restores your original ride.</p>
 <h3>Explore the bike</h3><p>Drag to orbit and scroll or pinch to zoom. The person button shows the rider. Switch between Studio, Engineering and Real world with the sun menu. Cutaway opens the live suspension section. The focus button cycles between the two tire cameras and the full bike.</p>
 <h3>Drive and turn</h3><p>Entry speed sets the starting speed. Throttle and brakes change it. More ride settings can hold speed or add steering trim. On the Tires tab you can shift the rider, adjust pressure, select a gear and set engine braking.</p>
+<h3>Motion demonstrations</h3><p>Countersteering and Steering impulse start in slow motion. Choose Steering ×10 to switch between magnified and actual bar rotation. The readout and graphs always show simulated angles. Choose Opposite lock, Peak wobble, Peak lift, Peak dive or Landing to pause at that moment. Wheelie and Stoppie use stronger weight shifts and allow more pitch before lift assistance intervenes.</p>
 <h3>Steering and stability</h3><p>The balance aid applies steering torque to reach a lean target. For direct control, enable manual bar torque in Ride. Positive torque turns the bars right. Try the Steering impulse scenario with different steering damper settings. Scripted scenarios use their own inputs.</p>
 <h3>Read the overlays</h3><p>Force arrows show vertical load in green, drive and braking in orange, and cornering in blue. In the friction circles, up means drive, down means braking and sideways means cornering. The rim marks available grip.</p>
 <h3>Run an experiment</h3><p>Choose a scenario beside Run. Each uses scripted inputs and a fixed entry speed except the bump test, which uses your ride controls. Scrub or step through the recording. Live ride returns to manual input. Editing a setting also returns to live mode.</p>

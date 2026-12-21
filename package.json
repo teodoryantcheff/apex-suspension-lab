@@ -6,7 +6,8 @@
     "test": "node --test tests/*.test.js",
     "dev": "vite",
     "build": "vite build",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "test:chrome": "node tests/chrome.mjs"
   },
   "type": "module",
   "dependencies": {

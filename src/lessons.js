@@ -28,7 +28,7 @@ export const lessons = [
     camera: 'Front',
     layers: ['Lean angle', 'Force vectors'],
     focus: 'fork',
-    speed: 0.2,
+    speed: 0.1,
     question: 'Which way does the front wheel turn first?',
     choices: [
       ['15° turn', { turnTarget: 15 }],

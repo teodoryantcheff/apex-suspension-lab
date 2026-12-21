@@ -165,6 +165,8 @@ main {
   background: radial-gradient(ellipse at 38% 34%, #fafbfc 0, #e9ebef 74%);
 }
 #stage {
+  /* Keep the canvas above the stage for Chrome pointer hit testing. */
+  isolation: isolate;
   grid-row: 1;
   position: relative;
   min-width: 0;
@@ -172,8 +174,13 @@ main {
 #viewport {
   position: absolute;
   inset: -24px calc(-1 * var(--pad)) -22px;
-  z-index: -1;
+  z-index: 0;
   cursor: grab;
+  user-select: none;
+}
+#viewport > canvas {
+  display: block;
+  touch-action: none;
 }
 #viewport:active {
   cursor: grabbing;
@@ -218,7 +225,7 @@ main {
   color: #535862;
 }
 .float .active,
-#bump {
+#runScenario {
   background: var(--ink);
   color: white;
 }
@@ -303,10 +310,10 @@ aside {
   height: 46px;
   border-radius: 10px;
 }
-#bump {
+#runScenario {
   flex: 1;
 }
-#bump:hover {
+#runScenario:hover {
   background: #37393f;
 }
 #pause {

@@ -122,12 +122,17 @@ export function createView(host, onOrbit, invalidate) {
     layout = 'single',
     fullWidth,
     withRider = false,
+    showingLift = false,
     camMode = '3D',
     distance,
     aspect,
     W,
     H
   function setView(view) {
+    // Drain any inertia left by an orbit before placing the preset camera.
+    controls.enableDamping = false
+    controls.update()
+    controls.enableDamping = true
     camMode = view
     controls.target.set(45, withRider ? 750 : 536, 0)
     const dir = {
@@ -156,7 +161,7 @@ export function createView(host, onOrbit, invalidate) {
     renderer.setSize(fullWidth, H)
     camera.aspect = aspect
     camera.updateProjectionMatrix()
-    distance = Math.max(2540 / aspect, withRider ? 2250 : 1650) / 0.46
+    distance = Math.max(2540 / aspect, withRider ? 2250 : showingLift ? 1930 : 1650) / 0.46
     controls.minDistance = 430
     controls.maxDistance = distance * 2
     setView(camMode)
@@ -172,7 +177,9 @@ export function createView(host, onOrbit, invalidate) {
     }
     options = { ...options, engineering: look === 'engineering' }
     const next = reference ? options.layout : 'single'
-    if (layout !== next || withRider !== options.rider) {
+    const liftRun = sim.course === 'launch' || sim.course === 'endo'
+    if (layout !== next || withRider !== options.rider || liftRun !== showingLift) {
+      showingLift = liftRun
       layout = next
       withRider = options.rider
       resize()
