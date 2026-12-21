@@ -1,6 +1,8 @@
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import assert from 'node:assert/strict'
+import pkg from '../package.json' with { type: 'json' }
+import { scenarios } from '../src/runs.js'
 
 await build()
 const browser = await chromium.launch({
@@ -51,6 +53,10 @@ try {
   await click('#details')
   for (let i = 0; i < 2; i++) {
     await click('#rerun')
+    // The first run's "Last bump" label can persist until the next render.
+    if (i === 1) {
+      await page.waitForFunction(() => document.querySelector('#previous').textContent.includes('previous bump'))
+    }
     await page.waitForFunction(() => document.querySelector('#range').textContent.includes('Last bump'))
   }
   assert.equal(await page.locator('#trace polyline').count(), 4)
@@ -107,6 +113,25 @@ try {
   assert.equal(await page.inputValue('#layout'), 'ghost')
   assert.equal(await page.inputValue('#sceneMode'), 'engineering')
   await page.waitForFunction(() => document.querySelector('#clock').textContent === '2.76 s')
+  await click('#guide')
+  const guide = page.locator('#userGuide')
+  assert.match(await guide.locator('article').textContent(), /Emergency braking/)
+  const repo = 'https://github.com/teodoryantcheff/apex-suspension-lab'
+  assert.equal(await guide.locator('footer b').textContent(), 'v' + pkg.version)
+  assert.equal(await guide.locator(`a[href="${repo}"]`).count(), 1)
+  assert.equal(await guide.locator('a[href="https://github.com/teodoryantcheff"]').textContent(), 'teodoryantcheff')
+  if (await guide.locator('time').count()) {
+    assert.match(await guide.locator('time').textContent(), /^\d{4}-\d{2}-\d{2}$/)
+    const link = guide.locator(`a[href^="${repo}/commit/"]`)
+    assert.ok((await link.getAttribute('href')).startsWith(repo + '/commit/' + await link.textContent()))
+  } else {
+    assert.match(await guide.locator('footer').textContent(), /Git revision unavailable/)
+  }
+  await guide.getByRole('button', { name: 'Scenarios & replay' }).click()
+  const directory = await guide.locator('article').textContent()
+  for (const [label] of Object.values(scenarios)) assert.ok(directory.includes(label))
+  await page.keyboard.press('Escape')
+  assert.equal(await page.textContent('#clock'), '2.76 s')
   await click('#compare')
   await page.selectOption('#bike', 'Enduro')
   await click('#pause')
@@ -115,6 +140,9 @@ try {
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 844 })
   await click('#guide')
+  await guide.locator('select').selectOption({ label: 'Compare & save' })
+  assert.match(await guide.locator('article').textContent(), /Washboard/)
+  assert.ok(await guide.evaluate((el) => el.scrollWidth <= el.clientWidth))
   await click('#close')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   assert.deepEqual(errors, [])

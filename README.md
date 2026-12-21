@@ -6,6 +6,12 @@ Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 brow
 
 ![APEX engineering view with the front fork cutaway and trail braking lesson](assets/trail-braking.png)
 
+## In-app user guide
+
+Choose **Guide** (the question mark in the top bar) for a first experiment on braking and weight transfer. Select a section in the sidebar or use the section menu on a small screen. The guide covers the four control tabs, camera and overlays, scenario directory, replay, lessons, A/B comparisons, saved setups and telemetry. Opening the guide holds the current frame. Close it with **×** or **Escape** to continue.
+
+The guide works offline. Its footer shows the package version, Git commit and commit date, with links to [the official repository](https://github.com/teodoryantcheff/apex-suspension-lab) and [teodoryantcheff](https://github.com/teodoryantcheff), the app author. Only opening external links requires a connection. Vite reads the revision at build or dev server startup. Builds from source archives without Git history show the version alone.
+
 ## Guided experiments
 
 Open **Lessons** and select **Countersteering**. Choose **Opposite input** to pause when the bars point briefly away from the requested turn. Switch between 15° and 35° at the same instant, then select **Settle into the turn** to see how the front wheel comes back around. Drag either graph to move through the run. The orange line follows the bike on screen and the dashed line shows the other setting.
@@ -86,7 +92,7 @@ The public site is a direct upload from `dist/`. Pushing to GitHub does not rede
 ```sh
 npm run build
 npx wrangler pages deploy dist --project-name apex-suspension-lab --branch main
-cf pages deployments list --project-name apex-suspension-lab --env production --per-page 1
+cf --profile default pages deployments list --project-name apex-suspension-lab --env production --per-page 1
 curl -fsSL https://apex-suspension-lab.pages.dev/ | cmp - dist/index.html
 ```
 

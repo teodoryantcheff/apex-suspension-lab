@@ -87,6 +87,7 @@ import { telemetry } from './telemetry.js'
 import './lab.css'
 import { demos, lift, peakIndex, visualPose } from './motion.js'
 import { catalog, experiment, showLesson } from './classroom.js'
+import { showGuide } from './guide.js'
 import { internals } from './internals.js'
 const $dialog = $('dialog')
 const options = { magnify: true, mode: 'studio', layout: 'single', rider: false, cutaway: false, road: false }
@@ -811,6 +812,7 @@ function frame(now) {
   requestAnimationFrame(frame)
   const dt = Math.max(0, Math.min(0.15, (now - last) * 0.001))
   last = now
+  if ($dialog.open && $('#userGuide')) return
   if (player.paused && !dirty) return
   const refreshCharts = dirty
   dirty = false
@@ -1037,26 +1039,10 @@ $('#sceneMode').onchange = (e) => {
   dirty = true
 }
 
-$('#guide').onclick = () =>
-  open(
-    'Suspension Lab guide',
-    `
-<h3>Guided lessons</h3><p>Choose Lessons to try a controlled experiment. Select a moment or drag either chart. Orange follows the displayed bike. The dashed trace shows the alternative setup. Switching settings pauses at the same time. Exit lesson restores your original ride.</p>
-<h3>Explore the bike</h3><p>Drag to orbit and scroll or pinch to zoom. The person button shows the rider. Switch between Studio, Engineering and Real world with the sun menu. Cutaway opens the live suspension section. The focus button cycles between the two tire cameras and the full bike.</p>
-<h3>Drive and turn</h3><p>Entry speed sets the starting speed. Throttle and brakes change it. More ride settings can hold speed or add steering trim. On the Tires tab you can shift the rider, adjust pressure, select a gear and set engine braking.</p>
-<h3>Motion demonstrations</h3><p>Countersteering and Steering impulse start in slow motion. Choose Steering ×10 to switch between magnified and actual bar rotation. The readout and graphs always show simulated angles. Choose Opposite lock, Peak wobble, Peak lift, Peak dive or Landing to pause at that moment. Wheelie and Stoppie use stronger weight shifts and allow more pitch before lift assistance intervenes.</p>
-<h3>Steering and stability</h3><p>The balance aid applies steering torque to reach a lean target. For direct control, enable manual bar torque in Ride. Positive torque turns the bars right. Try the Steering impulse scenario with different steering damper settings. Scripted scenarios use their own inputs.</p>
-<h3>Read the overlays</h3><p>Force arrows show vertical load in green, drive and braking in orange, and cornering in blue. In the friction circles, up means drive, down means braking and sideways means cornering. The rim marks available grip.</p>
-<h3>Run an experiment</h3><p>Choose a scenario beside Run. Each uses scripted inputs and a fixed entry speed except the bump test, which uses your ride controls. Scrub or step through the recording. Live ride returns to manual input. Editing a setting also returns to live mode.</p>
-${Object.values(scenarios)
-  .map(
-    ([label, speed, , note]) =>
-      '<p><b>' + label + (speed ? ' · ' + speed + ' km/h' : '') + '</b> ' + note + '</p>',
-  )
-  .join('')}
-<h3>Compare settings</h3><p>Compare starts B as a copy of A. Pick an end in Setup and drag the damping curve. Higher compression damping resists inward movement. Higher rebound damping slows extension. Run both setups together in Split or Ghost view. In View details, select an event to inspect that frame.</p>
-<h3>Geometry</h3><p>Rake is measured from vertical. Trail is the distance from the contact point to the steering axis on the ground. Ride height is measured at the seat. The travel labels report wheel travel from full extension.</p>
-<p class="caveat">These generic models use approximate tire forces, a balance controller and limited pitch. Wheel rotation is slowed during free riding. The lab is for qualitative experiments and has not been validated against instrumented motorcycles.</p>`,
-  )
+$('#guide').onclick = () => {
+  open('APEX · User guide', '')
+  showGuide($('#content'))
+  refresh()
+}
 reset()
 requestAnimationFrame(frame)

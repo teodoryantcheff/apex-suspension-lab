@@ -28,7 +28,7 @@
         <i data-lucide="columns-2"></i><span>Compare</span>
       </button>
       <button id="reset" title="Reset all"><i data-lucide="rotate-ccw"></i><span>Reset</span></button>
-      <button id="guide" title="Lab guide"><i data-lucide="circle-help"></i></button>
+      <button id="guide" title="User guide" aria-label="User guide"><i data-lucide="circle-help"></i><span>Guide</span></button>
     </header>
     <main>
       <section id="stage">
@@ -143,9 +143,9 @@
         </div>
       </section>
     </main>
-    <dialog>
+    <dialog aria-labelledby="dialogTitle">
       <div class="dialogHead">
-        <strong></strong>
+        <strong id="dialogTitle"></strong>
         <div class="spacer"></div>
         <button id="close" title="Close"><i data-lucide="x"></i></button>
       </div>
