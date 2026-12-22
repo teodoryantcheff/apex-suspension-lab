@@ -5,7 +5,6 @@ import { rad } from './physics.js'
 import { makeRider } from './rider.js'
 import {
   mat,
-  phys,
   ink,
   rim,
   black,
@@ -42,7 +41,14 @@ function mesh(g, geo, m, x = 0, y = 0, z = 0) {
   return obj
 }
 function box(g, m, x, y, z, w, h, d, r = 0, a = 0) {
-  const b = mesh(g, r ? new RoundedBoxGeometry(w, h, d, 2, r) : new T.BoxGeometry(w, h, d), m, x, y, z)
+  const b = mesh(
+    g,
+    r ? new RoundedBoxGeometry(w, h, d, r > 8 ? 2 : 1, r) : new T.BoxGeometry(w, h, d),
+    m,
+    x,
+    y,
+    z,
+  )
   b.rotation.z = a
   return b
 }
@@ -62,7 +68,11 @@ function ring(g, m, x, y, z, r, t, n = 80) {
   return mesh(g, new T.TorusGeometry(r, t, 8, n), m, x, y, z)
 }
 function pipe(g, m, arr, r, n = 28) {
-  return mesh(g, new T.TubeGeometry(new T.CatmullRomCurve3(arr.map((a) => V(...a))), n, r, 9), m)
+  return mesh(
+    g,
+    new T.TubeGeometry(new T.CatmullRomCurve3(arr.map((a) => V(...a))), n, r, r > 20 ? 32 : 10),
+    m,
+  )
 }
 function bolt(g, x, y, z, r = 8) {
   disk(g, steel, x, y, z, r * 1.35, 3, 14)
@@ -107,20 +117,73 @@ function shell(g, m, sections, round = 0.5) {
   for (const [x, t, b, w, z = 0] of [sections.at(0), sections.at(-1)])
     box(g, m, x, (t + b) / 2, z, 1, (t - b) * 0.84, w * 1.75)
 }
+// Batch indexed and non-indexed sources together, retaining shared vertices.
+// The model has no UVs on these parts. Decals and rider leather stay separate.
 function flatten(g) {
   const batches = new Map()
   for (const o of [...g.children]) {
     if (!o.isMesh) continue
     o.updateMatrix()
-    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry
-    geo.applyMatrix4(o.matrix)
-    geo.deleteAttribute('uv')
     if (!batches.has(o.material)) batches.set(o.material, [])
-    batches.get(o.material).push(geo)
+    batches.get(o.material).push(o)
     g.remove(o)
   }
-  for (const [m, geos] of batches) mesh(g, mergeGeometries(geos), m)
+  for (const [m, parts] of batches) {
+    let count = 0,
+      size = 0
+    for (const { geometry } of parts) {
+      count += geometry.attributes.position.count
+      size += (geometry.index || geometry.attributes.position).count
+    }
+    if (parts.length === 1 && parts[0].matrix.equals(identity)) {
+      g.add(parts[0])
+      continue
+    }
+    const geo = new T.BufferGeometry()
+    const pos = new Float32Array(count * 3),
+      normal = new Float32Array(count * 3)
+    const indices = count < 65535 ? new Uint16Array(size) : new Uint32Array(size)
+    let offset = 0,
+      k = 0
+    for (const { geometry, matrix } of parts) {
+      const { position, normal: normals } = geometry.attributes
+      if (!matrix.equals(identity)) geometry.applyMatrix4(matrix)
+      pos.set(position.array, offset * 3)
+      normal.set(normals.array, offset * 3)
+      const idx = geometry.index?.array
+      if (idx) for (let i = 0; i < idx.length; i++) indices[k++] = offset + idx[i]
+      else for (let i = 0; i < position.count; i++) indices[k++] = offset + i
+      offset += position.count
+    }
+    geo.setIndex(new T.BufferAttribute(indices, 1))
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3))
+    geo.setAttribute('normal', new T.BufferAttribute(normal, 3))
+    mesh(g, geo, m)
+  }
 }
+const identity = new T.Matrix4()
+
+// Cache only fixed variants, never continuous setup values. Keep the
+// templates on the CPU and allocate independent buffers for each bike.
+const templates = new Map()
+function assembly(groups, key, build, paint) {
+  if (!templates.has(key)) {
+    const source = groups.map(() => new T.Group())
+    build(...source)
+    templates.set(
+      key,
+      source.map((g) => {
+        flatten(g)
+        return g.children.map((o) => [o.geometry, o.material === paint ? null : o.material])
+      }),
+    )
+  }
+  templates.get(key).forEach((parts, i) => {
+    for (const [geometry, material] of parts)
+      mesh(groups[i], new T.BufferGeometry().copy(geometry), material ?? paint)
+  })
+}
+
 function decal(g, text, x, y, z, w, h, a, color = '#ffffff', size = 122) {
   const c = document.createElement('canvas')
   c.width = 640
@@ -179,10 +242,337 @@ function tireContact(group, radius, sag) {
   }
   return ground
 }
+// Sweep a section of [radius, axial distance] pairs along a local axis.
+function turned(g, m, origin, section, n = 48, axis = [0, 1, 0]) {
+  const profile = section.map(([r, h]) => new T.Vector2(r, h))
+  const o = mesh(g, new T.LatheGeometry(profile, n), m, ...origin)
+  o.quaternion.setFromUnitVectors(V(0, 1, 0), V(...axis).normalize())
+  return o
+}
+
+// Tile the annulus with sectors, each pierced by one vent. Matching angular
+// subdivisions on both rows keep the swept faces watertight at the seam.
+function drilledRotor(radius, count) {
+  const pts = [],
+    indices = []
+  function quad(a, b, c, d) {
+    const k = pts.length / 3
+    pts.push(...a, ...b, ...c, ...d)
+    indices.push(k, k + 1, k + 2, k, k + 2, k + 3)
+  }
+  for (let i = 0; i < count; i++) {
+    for (let row = 0; row < 2; row++) {
+      const t = (i * 2 * pi) / count,
+        r = radius - 7.5 - 15 * row
+      const pt = (a, r, z) => [r * Math.cos(a), r * Math.sin(a), z]
+      const corner = (j, z) => {
+        const a = ((j + 0.5) * pi) / 6,
+          f = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)))
+        return pt(t + ((Math.sin(a) / f) * pi) / count, r + (7.5 * Math.cos(a)) / f, z)
+      }
+      const hole = (j, z) =>
+        pt(
+          t + ((row ? 2 : -2) + 3.1 * Math.sin(((j + 0.5) * pi) / 6)) / r,
+          r + 3.1 * Math.cos(((j + 0.5) * pi) / 6),
+          z,
+        )
+      for (let j = 0; j < 12; j++) {
+        const k = j + 1
+        quad(hole(j, 2.5), corner(j, 2.5), corner(k, 2.5), hole(k, 2.5))
+        quad(hole(k, -2.5), corner(k, -2.5), corner(j, -2.5), hole(j, -2.5))
+        quad(hole(j, -2.5), hole(j, 2.5), hole(k, 2.5), hole(k, -2.5))
+        // Close just the outer and inner circumferences of the two rows.
+        if (row === 0 ? j >= 10 || j === 0 : j >= 4 && j <= 6)
+          quad(corner(j, -2.5), corner(k, -2.5), corner(k, 2.5), corner(j, 2.5))
+      }
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+
+function brakeDisc(g, front, dirt, s) {
+  const m = front ? discF : discR,
+    r = front ? (dirt ? 132 : 158) : 117
+  const z = s * (front ? 74 : 85),
+    count = front && !dirt ? 42 : 36
+  mesh(g, drilledRotor(r, count), m, 0, 0, z)
+  disk(g, ink, 0, 0, z, 46, 12)
+  turned(
+    g,
+    graphite,
+    [0, 0, z],
+    [
+      [r - 38, -3],
+      [r - 31, -3],
+      [r - 31, 3],
+      [r - 38, 3],
+      [r - 38, -3],
+    ],
+    80,
+    [0, 0, 1],
+  )
+  for (let i = 0; i < 9; i++) {
+    const a = (i * 2 * pi) / 9,
+      x = Math.cos(a),
+      y = Math.sin(a)
+    const b = a - 0.3,
+      t = r - 33
+    const u = 36 * Math.cos(b),
+      v = 36 * Math.sin(b)
+    const dx = x * t - u,
+      dy = y * t - v
+    box(g, graphite, u + dx / 2, v + dy / 2, z, Math.hypot(dx, dy) + 10, 16, 6, 2, Math.atan2(dy, dx))
+    disk(g, gold, x * t, y * t, z, 7.5, 9, 18)
+    disk(g, steel, x * t, y * t, z, 5.3, 10, 14)
+    disk(g, black, x * t, y * t, z, 3.8, 11, 12)
+    disk(g, silver, u, v, z, 5, 15, 6)
+    disk(g, ink, u, v, z, 2.4, 16, 6)
+  }
+}
+
+function caliper(g, s, dirt) {
+  const angle = -0.33,
+    r = dirt ? 117 : 143
+  const at = (x, y, z) => [
+    (x - r) * Math.cos(angle) - y * Math.sin(angle),
+    (x - r) * Math.sin(angle) + y * Math.cos(angle),
+    s * z,
+  ]
+  // Two opposed banks straddle the rotor. Bridges sit beyond its OD.
+  for (const side of [-1, 1]) {
+    box(g, bronze, ...at(4, 0, 74 + side * 6), 26, 91, 6, 2, angle)
+    box(g, graphite, ...at(3, 0, 74 + side * 22), 47, 105, 26, 10, angle)
+  }
+  for (const y of [-36, 36]) {
+    box(g, graphite, ...at(-18, y, 74), 18, 30, 60, 7, angle)
+    rod(g, graphite, at(21, y, 100), [-9, 36 + y * 0.62, s * 103], 13, 16)
+    rod(g, steel, at(13, y, 104), at(43, y, 104), 7)
+    rod(g, silver, at(37, y, 104), at(45, y, 104), 9, 9, 6)
+    bolt(g, ...at(-16, y, 105), 5)
+  }
+  for (const y of [-23, 21]) {
+    disk(g, graphite, ...at(4, y, 109), 21, 13)
+    disk(g, bronze, ...at(4, y, 115), 16, 5, 26)
+    disk(g, ink, ...at(4, y, 118), 12, 2, 26)
+  }
+  const a = at(7, 48, 110)
+  pipe(g, black, [a, at(16, 66, 110), [-50, 159, s * 116], [-43, 190, s * 116]], 4, 12)
+  rod(g, steel, a, at(16, 66, 110), 7, 7, 8)
+  bolt(g, ...at(7, 48, 116), 8)
+}
+
+function forkLeg(upper, fork, p, dirt, seal, s, paint) {
+  const z = s * 103,
+    top = dirt ? 787 : 658
+  const sleeve = p.name === 'Cruiser' ? silver : gold
+  turned(
+    upper,
+    sleeve,
+    [0, seal, z],
+    [
+      [26, 5],
+      [31, 8],
+      [31, 35],
+      [29, 40],
+      [29, 75],
+      [27, 90],
+      [27, top - seal - 25],
+      [29, top - seal - 21],
+      [29, top - seal],
+      [0, top - seal],
+    ],
+  )
+  turned(
+    upper,
+    black,
+    [0, seal, z],
+    [
+      [21, -6],
+      [25, -6],
+      [27, 0],
+      [32, 2],
+      [32, 9],
+      [31, 10],
+    ],
+  )
+  for (const y of [seal + 13, seal + 30, top]) rod(upper, steel, [0, y, z], [0, y + 5, z], 32, 32, 48)
+  rod(upper, silver, [0, top + 5, z], [0, top + 11, z], 21, 21, 6)
+  rod(upper, gold, [0, top + 11, z], [0, top + 15, z], 10)
+  box(upper, ink, 0, top + 15, z, 14, 2, 3)
+  turned(
+    fork,
+    graphite,
+    [0, 0, z],
+    [
+      [31, 0],
+      [32, 25],
+      [28, 58],
+      [27, 68],
+      [25, 71],
+      [21, 71],
+    ],
+  )
+  disk(fork, graphite, 0, 0, z, 36, 53, 48)
+  disk(fork, ink, 0, 0, s * 130, 27, 6)
+  bolt(fork, 0, 0, s * 135, 18)
+  for (const y of [37, 55]) {
+    box(fork, graphite, 20, y, z, 25, 19, 58, 5)
+    bolt(fork, 21, y, s * 133, 6)
+  }
+  caliper(fork, s, dirt)
+  rod(fork, steel, [-43, 180, s * 116], [-43, 200, s * 116], 6)
+  box(fork, graphite, -30, 190, s * 114, 28, 10, 12, 3)
+  pipe(
+    upper,
+    black,
+    [
+      [-43, 514, s * 116],
+      [-43, 538, s * 116],
+      [-48, 554, s * 122],
+      [-48, 576, s * 127],
+    ],
+    4,
+  )
+  rod(upper, steel, [-43, 509, s * 116], [-43, 523, s * 116], 6)
+  if (dirt) {
+    pipe(
+      upper,
+      black,
+      [
+        [-48, 576, s * 127],
+        [-39, 630, s * 115],
+        [8, 654, s * 103],
+      ],
+      4,
+      12,
+    )
+    box(fork, paint, 35, 177, s * 112, 22, 267, 55, 10)
+    rod(fork, graphite, [0, 55, z], [36, 61, s * 112], 11)
+  } else {
+    box(fork, ink, 7, 180, s * 80, 48, 233, 14, 6)
+    for (const y of [130, 211]) bolt(fork, 22, y, s * 89, 5)
+  }
+}
+
+// Sweep the tread grooves into the actual carcass so that the shoulders,
+// groove floors and sidewalls all use the same contact-patch deformation.
+function roadTire(g, profile, r) {
+  const pos = [],
+    idx = [],
+    steps = 26,
+    repeats = 32
+  const curve = new T.SplineCurve(profile.map((p) => new T.Vector2(...p)))
+  const section = curve.getPoints(steps * 2)
+  const pitch = (2 * pi) / repeats
+  const columns = [
+    [-6, 0],
+    [-4, 0],
+    [-2, 3],
+    [2, 3],
+    [4, 0],
+    [6, 0],
+    [r * pitch * 0.5, 0],
+  ]
+  const stride = repeats * columns.length
+  for (let j = 0; j < section.length; j++) {
+    const { x, y } = section[j],
+      u = Math.abs(j - steps) / steps
+    const sweep = 0.24 * T.MathUtils.smoothstep(u, 0, 0.68)
+    const tangent = curve.getTangent(j / (steps * 2))
+    for (let i = 0; i < repeats; i++) {
+      const fade =
+        T.MathUtils.smoothstep(u, i % 2 ? 0.18 : 0.03, i % 2 ? 0.25 : 0.1) *
+        (1 - T.MathUtils.smoothstep(u, 0.44, 0.53))
+      for (const [offset, cut] of columns) {
+        const a = i * pitch + offset / r + sweep
+        const radius = x + cut * fade * tangent.y
+        const k = pos.length / 3,
+          next = k + 1 - ((k + 1) % stride === 0 ? stride : 0)
+        pos.push(radius * Math.cos(a), radius * Math.sin(a), y - cut * fade * tangent.x)
+        if (j) idx.push(k - stride, k, next, k - stride, next, next - stride)
+      }
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  geo.setIndex(idx)
+  geo.computeVertexNormals()
+  mesh(g, geo, rubber)
+}
+
+function sprocket(g) {
+  const z = -120
+  disk(g, rim, 0, 0, -94, 44, 52)
+  disk(g, graphite, 0, 0, z, 52, 9, 48)
+  turned(
+    g,
+    steel,
+    [0, 0, z],
+    [
+      [83, -4],
+      [99, -4],
+      [101, -2],
+      [101, 2],
+      [99, 4],
+      [83, 4],
+      [83, -4],
+    ],
+    84,
+    [0, 0, 1],
+  )
+  for (let j = 0; j < 42; j++) {
+    const a = (j * pi) / 21
+    box(g, steel, 103 * Math.cos(a), 103 * Math.sin(a), z, 12, 6, 7, 0, a)
+    if (j % 7) continue
+    box(g, graphite, 67 * Math.cos(a), 67 * Math.sin(a), z, 50, 21, 8, 3, a)
+    bolt(g, 42 * Math.cos(a), 42 * Math.sin(a), z - 6)
+  }
+}
+
+function casting(g, inner, s) {
+  // Flare the webs into both hub and rim.
+  for (let i = 0; i < 5; i++) {
+    const a = (i * 2 * pi) / 5 + pi / 2
+    const pt = (angle, t, z) => [t * Math.cos(angle), t * Math.sin(angle), z * s]
+    const web = (from, to, r1, r2) => {
+      const dir = V(...to).sub(V(...from)),
+        len = dir.length()
+      turned(
+        g,
+        rim,
+        from,
+        [
+          [r1 * 1.35, 0],
+          [r1, 17],
+          [r2, len - 17],
+          [r2 * 1.08, len - 7],
+          [r2 * 1.6, len],
+        ],
+        14,
+        dir.toArray(),
+      )
+    }
+    const split = pt(a + 0.17, 119, 20)
+    web(pt(a, 29, 25), split, 21, 14)
+    for (const k of [-1, 1]) web(pt(a + 0.15, 109, 20), pt(a + 0.17 + k * 0.235, inner + 2, 13), 13, 10)
+  }
+}
+
 function wheel(g, r, front, dirt, paint) {
-  const discMat = front ? discF : discR
   const w = dirt ? (front ? 44 : 62) : front ? 60 : 96,
     inner = dirt ? r - 78 : 217
+  assembly([g], `hub-${front}-${dirt}`, (hub) => {
+    for (const s of [-1, 1]) {
+      if (!dirt) casting(hub, inner, s)
+      if (front || s === 1) brakeDisc(hub, front, dirt, s)
+      else sprocket(hub)
+    }
+  })
+  const block = dirt && new RoundedBoxGeometry(18, 25, w * 0.42, 1, 2)
   const points = [
     [inner - 4, 0],
     [inner, w * 0.72],
@@ -200,12 +590,38 @@ function wheel(g, r, front, dirt, paint) {
       .reverse()
       .map(([x, y]) => [x, -y]),
   )
-  const curve = new T.SplineCurve(profile.map((p) => new T.Vector2(...p)))
-  mesh(g, new T.LatheGeometry(curve.getPoints(48), 96), rubber).rotation.x = pi / 2
+  if (dirt) {
+    const curve = new T.SplineCurve(profile.map((p) => new T.Vector2(...p)))
+    mesh(g, new T.LatheGeometry(curve.getPoints(56), 128), rubber).rotation.x = pi / 2
+  } else roadTire(g, profile, r)
+  rod(g, black, [0, inner, 13], [0, inner - 28, 18], 6, 4)
+  rod(g, steel, [0, inner - 28, 18], [0, inner - 33, 19], 4)
+  rod(g, ink, [0, inner - 33, 19], [0, inner - 42, 21], 5)
   mesh(g, new T.CylinderGeometry(inner, inner, w * 1.47, 90, 1, true), rim).rotation.x = pi / 2
   disk(g, rim, 0, 0, 0, 45, 144)
   for (const s of [-1, 1]) {
-    ring(g, rim, 0, 0, s * w * 0.75, inner - 4, 8)
+    const lip = w * 0.75
+    turned(
+      g,
+      rim,
+      [0, 0, 0],
+      [
+        [inner - 1, 0],
+        [inner - 4, 9],
+        [inner - 6, lip - 13],
+        [inner - 12, lip - 5],
+        [inner - 12, lip + 2],
+        [inner - 8, lip + 6],
+        [inner + 1, lip + 6],
+        [inner + 5, lip + 3],
+        [inner + 5, lip - 4],
+      ],
+      112,
+      [0, 0, s],
+    )
+    disk(g, graphite, 0, 0, s * 51, 48, 15, 48)
+    if (!front && s > 0) disk(g, rim, 0, 0, 75, 38, 19)
+    ring(g, steel, 0, 0, s * (lip + 6), inner - 10, 1, 112)
     ring(g, paint, 0, 0, s * (w * 0.75 + 7), inner - 5, 1.9)
     ring(g, black, 0, 0, s * w * 0.98, inner + 27, 1.5)
     ring(g, rubber, 0, 0, s * w, inner + 32, 1)
@@ -223,94 +639,21 @@ function wheel(g, r, front, dirt, paint) {
           6,
         )
       }
-    } else {
-      for (let j = 0; j < 5; j++) {
-        const a = (j * 2 * pi) / 5 + pi / 2,
-          pt = (ang, t, z) => [Math.cos(ang) * t, Math.sin(ang) * t, z * s]
-        rod(g, rim, pt(a, 26, 27), pt(a + 0.17, 137, 19), 21, 13, 7)
-        for (const k of [-1, 1])
-          rod(g, rim, pt(a + 0.12, 105, 22), pt(a + 0.17 + k * 0.235, inner, 13), 13, 10, 7)
-      }
-    }
-    const z = front ? 74 : 85,
-      dr = front ? (dirt ? 132 : 158) : 117
-    if (front || s === 1) {
-      disk(g, ink, 0, 0, s * z, 42, 12)
-      for (let i = 0; i < 9; i++) {
-        const a = (i * 2 * pi) / 9,
-          x = Math.cos(a),
-          y = Math.sin(a)
-        box(g, graphite, x * dr * 0.48, y * dr * 0.48, s * z, dr * 0.72, 19, 6, 0, a + 0.16)
-        disk(g, gold, x * (dr - 32), y * (dr - 32), s * z, 6, 10, 12)
-        disk(g, black, x * (dr - 32), y * (dr - 32), s * z, 3, 11, 8)
-        disk(g, silver, x * 32, y * 32, s * z, 4, 16, 6)
-      }
-      mesh(g, new T.RingGeometry(dr - 30, dr, 90), discMat, 0, 0, s * z)
-      // Machined friction ring with turned grooves on both faces.
-      disk(g, discMat, 0, 0, s * z, dr - 1, 5, 90).geometry = new T.CylinderGeometry(
-        dr - 1,
-        dr - 1,
-        5,
-        90,
-        1,
-        true,
-      )
-      for (let i = 0; i < 4; i++) ring(g, i % 2 ? discMat : silver, 0, 0, s * z, dr - i * 9, 0.65)
-      for (let i = 0; i < 42; i++)
-        for (let j = 0; j < 2; j++) {
-          const a = (i * pi) / 21 + j * 0.04,
-            t = dr - 7 - j * 12
-          disk(g, black, t * Math.cos(a), t * Math.sin(a), s * z, 3.4, 1, 7)
-        }
-    } else {
-      disk(g, graphite, 0, 0, -113, 95, 10, 48)
-      for (let i = 0; i < 36; i++)
-        box(
-          g,
-          steel,
-          95 * Math.cos((i * pi) / 18),
-          95 * Math.sin((i * pi) / 18),
-          -113,
-          14,
-          9,
-          10,
-          0,
-          (i * pi) / 18,
-        )
-      for (let i = 0; i < 8; i++) bolt(g, 61 * Math.cos((i * pi) / 4), 61 * Math.sin((i * pi) / 4), -119)
-    }
-    for (let i = 0; i < (dirt ? 44 : 18); i++) {
-      const a = (i * 2 * pi) / (dirt ? 44 : 18)
-      if (dirt) {
+
+      for (let i = 0; i < 44; i++) {
+        const a = (i * pi) / 22
         for (let j = 0; j < 2; j++) {
           const b = a + j * 0.07,
             t = r - 6 - j * 13
-          box(
+          mesh(
             g,
+            new T.BufferGeometry().copy(block),
             rubber,
             t * Math.cos(b),
             t * Math.sin(b),
-            s * (w * 0.25 + j * w * 0.52),
-            18,
-            25,
-            w * 0.42,
-            0,
-            b,
-          )
+            s * w * (0.25 + j * 0.52),
+          ).rotation.z = b
         }
-      } else {
-        const pts = [
-          [0.16, 0],
-          [0.35, 3],
-          [0.58, 9],
-          [0.75, 16],
-          [0.88, 24],
-        ].map(([u, d], j) => [
-          (r - d - 0.8) * Math.cos(a + j * 0.046),
-          (r - d - 0.8) * Math.sin(a + j * 0.046),
-          s * w * u,
-        ])
-        pipe(g, black, pts, 1.85, 10)
       }
     }
   }
@@ -366,31 +709,76 @@ function fender(g, r, m, width, from, to) {
       }),
     )
   }
-  skin(g, m, rows)
+  skin(g, m, rows, 42, true)
+  for (const row of [rows[0], rows.at(-1), rows.map((r) => r[0]), rows.map((r) => r.at(-1))])
+    pipe(g, m, row, 2.4, 28)
 }
 function engine(g, p, dirt) {
   const cruiser = p.name === 'Cruiser'
   const railHeight = cruiser ? 643 : dirt ? 850 : 813
   box(g, graphite, -22, 400, 0, 307, 300, 284, 54, -0.2)
   box(g, black, 155, 552, 0, 191, 254, 277, 25, 0.38)
-  for (let j = 0; j < 13; j++) box(g, steel, 126 + j * 6, 480 + j * 14, 0, 175, 5, 290, 0, -0.4)
+  for (let j = 0; j < 13; j++) box(g, steel, 126 + j * 6, 480 + j * 14, 0, 175, 5, 290, 2, -0.4)
   for (const s of [-1, 1]) {
-    disk(g, black, -50, 392, s * 140, 130, 48)
-    disk(g, bronze, -50, 392, s * 166, 112, 22)
-    disk(g, graphite, -50, 392, s * 179, 94, 12)
+    const cover = (m, section) => turned(g, m, [-50, 392, 0], section, 72, [0, 0, s])
+    cover(black, [
+      [0, 115],
+      [122, 115],
+      [129, 121],
+      [130, 153],
+      [128, 159],
+      [120, 163],
+      [0, 163],
+    ])
+    cover(bronze, [
+      [100, 159],
+      [115, 159],
+      [116, 163],
+      [115, 173],
+      [111, 177],
+      [85, 177],
+    ])
+    cover(graphite, [
+      [92, 170],
+      [96, 176],
+      [94, 182],
+      [90, 185],
+      [82, 186],
+      [45, 182],
+      [0, 182],
+    ])
     ring(g, ink, -50, 392, s * 185, 73, 4)
     for (let i = 0; i < 8; i++) {
       const a = (i * pi) / 4
-      box(g, steel, -50 + 59 * Math.cos(a), 392 + 59 * Math.sin(a), s * 188, 29, 3, 7, 0, a)
+      box(g, steel, -50 + 59 * Math.cos(a), 392 + 59 * Math.sin(a), s * 185, 29, 4, 7, 1, a)
     }
     ring(g, steel, -50, 392, s * 185, 86, 3)
     disk(g, ink, -50, 392, s * 188, 45, 10)
     ring(g, steel, -50, 392, s * 195, 36, 2)
     bolt(g, -50, 392, s * 195, 16)
-    disk(g, steel, 92, 451, s * 156, 56, 30)
+    turned(
+      g,
+      graphite,
+      [92, 451, 0],
+      [
+        [52, 132],
+        [56, 136],
+        [56, 160],
+        [54, 167],
+        [48, 171],
+        [0, 171],
+      ],
+      48,
+      [0, 0, s],
+    )
+    ring(g, steel, 92, 451, s * 169, 45, 2, 48)
+    disk(g, ink, 92, 451, s * 172, 33, 5)
+    bolt(g, 92, 451, s * 176, 13)
+    for (let j = 0; j < 3; j++)
+      bolt(g, 92 + 48 * Math.cos((j * 2 * pi) / 3), 451 + 48 * Math.sin((j * 2 * pi) / 3), s * 172, 5)
     for (let j = 0; j < 12; j++)
       bolt(g, -50 + 106 * Math.cos((j * pi) / 6), 392 + 106 * Math.sin((j * pi) / 6), s * 181, 5)
-    const z = s * 137
+    const z = s * (dirt ? 87 : 137)
     for (const [a, b] of [
       [
         [-171, 405],
@@ -414,11 +802,11 @@ function engine(g, p, dirt) {
       ],
       [
         [-168, 427],
-        [-505, railHeight],
+        [-533, railHeight],
       ],
       [
-        [-91, 623],
-        [-505, railHeight],
+        [-107, 749],
+        [-533, railHeight],
       ],
     ])
       rod(g, dirt ? steel : ink, [...a, z], [...b, z], 19)
@@ -434,6 +822,14 @@ function engine(g, p, dirt) {
         ],
         4,
       )
+    rod(g, ink, [-533, railHeight, z], [-531, railHeight, 0], 18)
+    disk(g, graphite, -533, railHeight, z, 22, 42)
+    bolt(g, -533, railHeight, z + s * 22)
+    rod(g, ink, [-107, 749, z], [-100, 650, z], 18)
+    rod(g, ink, [-100, 697, z], [-99, 702, 0], 18)
+    rod(g, ink, [355, 807, z], [338, 802, 0], 21)
+    disk(g, graphite, 353, 800, z, 28, 44)
+    bolt(g, 353, 800, z + s * 22, 11)
     disk(g, graphite, -178, 430, s * 145, 53, 52)
     bolt(g, -178, 430, s * 174, 22)
     rod(g, silver, [-161, 406, s * 174], [-257, 335, s * 193], 20, 13)
@@ -454,7 +850,26 @@ function engine(g, p, dirt) {
     bolt(g, -253, 335, s * 196)
   }
   box(g, ink, 325, 537, 0, 57, 285, 350, 14, 0.32)
-  for (let j = 0; j < 26; j++) box(g, steel, 395 - 3.45 * j, 405 + j * 10, 0, 12, 3, 342, 0, 0.32)
+  for (let j = 0; j < 36; j++) box(g, steel, 395 - 2.37 * j, 418 + 7.13 * j, 0, 9, 2, 342, 0, 0.32)
+  for (const s of [-1, 1]) {
+    const z = s * 172
+    box(g, graphite, 325, 537, z, 61, 286, 23, 10, 0.32)
+    box(g, ink, 325, 537, z + s * 12, 43, 207, 6, 3, 0.32)
+    for (const t of [-1, 1]) bolt(g, 325 - 38 * t, 537 + 114 * t, z + s * 12, 6)
+    pipe(
+      g,
+      black,
+      [
+        [366, 428, z],
+        [365, 394, z],
+        [308, 373, z],
+        [226, 408, z],
+        [199, 490, z * 0.7],
+      ],
+      12,
+    )
+    rod(g, steel, [366, 418, z], [365, 406, z], 15)
+  }
   for (let j = 0; j < 4; j++) {
     const z = (j - 1.5) * 57
     pipe(
@@ -465,28 +880,33 @@ function engine(g, p, dirt) {
         [303, 370, z],
         [205, 202, z],
         [10, 189, z * 0.68],
-        [-200, 211, z * 0.4 + 65],
+        [-160, 191, z * 0.41 + 65],
       ],
       24,
+      36,
     )
+    rod(g, steel, [249, 460, z], [258, 448, z], 27, 27, 32)
   }
+  rod(g, graphite, [-95, 191, 57], [-180, 191, 84], 59, 52, 36)
+  rod(g, steel, [-105, 191, 60], [-113, 191, 63], 61, 61, 36)
   pipe(
     g,
     bronze,
     [
-      [-115, 194, 81],
+      [-149, 194, 81],
       [-222, 191, 145],
       [-289, 220, 180],
-      [-377, 260, 192],
+      [-318, 230, 197],
     ],
     41,
   )
   const pt = (t) => [-294 - t * (cruiser ? 527 : 271), 219 + t * (cruiser ? 20 : 127), 194 + t * 32]
-  rod(g, ink, pt(0), pt(0.99), 51, 70, 10)
-  rod(g, cruiser ? silver : steel, pt(0.065), pt(0.86), 54, 71, 10)
-  for (const t of [0.09, 0.78, 0.85]) rod(g, silver, pt(t), pt(t + 0.024), 55 + t * 20, 55 + t * 20)
-  rod(g, graphite, pt(0.97), pt(1.05), 61, 43, 10)
-  rod(g, black, pt(1.05), pt(1.08), 36)
+  rod(g, ink, pt(0), pt(0.99), 51, 70, 48)
+  rod(g, cruiser ? silver : steel, pt(0.065), pt(0.86), 54, 71, 48)
+  for (const t of [0.09, 0.78, 0.85]) rod(g, silver, pt(t), pt(t + 0.024), 55 + t * 22, 55 + t * 22, 48)
+  rod(g, graphite, pt(0.97), pt(1.05), 68, 43, 48)
+  rod(g, steel, pt(1.05), pt(1.08), 36, 36, 48)
+  rod(g, black, pt(1.08), pt(1.081), 31, 31, 48)
 }
 function body(g, paint, p, dirt, faired) {
   const cruiser = p.name === 'Cruiser'
@@ -497,16 +917,16 @@ function body(g, paint, p, dirt, faired) {
   shell(g, ink, [
     [back, top - 5, top - 21, 35],
     [back + 180, top - 13, top - 96, 110],
-    [-403, seat + 5, seat - 101, 129],
-    [-113, seat, seat - 168, 149],
+    [-403, seat + 5, seat - 49, 129],
+    [-113, seat, seat - 81, 149],
     [106, seat, seat - 141, 130],
   ])
   shell(g, paint, [
     [back - 5, top, top - 15, 37],
     [back + 86, top + 9, top - 45, 91],
     [-553, top - 32, seat - 9, 137],
-    [-313, seat - 23, seat - 85, 145],
-    [-110, seat - 24, seat - 104, 146],
+    [-313, seat - 23, seat - 58, 145],
+    [-110, seat - 24, seat - 84, 146],
   ])
   shell(g, rubber, [
     [back + 128, top + 9, top - 7, 74],
@@ -515,6 +935,21 @@ function body(g, paint, p, dirt, faired) {
     [-222, seat + 1, seat - 38, 153],
     [-84, seat + 30, seat - 61, 123],
   ])
+  for (const s of [-1, 1]) {
+    pipe(
+      g,
+      graphite,
+      [
+        [back + 128, top + 2, 74 * s],
+        [-563, top - 34, 119 * s],
+        [-390, seat - 10, 123 * s],
+        [-222, seat - 17, 153 * s],
+        [-84, seat - 15, 123 * s],
+      ],
+      2.6,
+      42,
+    )
+  }
   box(g, red, back, top - 17, 0, 14, 16, 101, 5)
   if (dirt) {
     shell(g, paint, [
@@ -529,8 +964,15 @@ function body(g, paint, p, dirt, faired) {
       g,
       paint,
       [
-        [-177, seat + 6, seat - 75, 102],
-        [-133, seat + 62, 706, 151],
+        ...(cruiser
+          ? [
+              [-342, 704, 631, 65],
+              [-305, 761, 619, 93],
+              [-232, 822, 646, 145],
+              [-167, 847, 666, 156],
+            ]
+          : [[-177, seat + 6, seat - 75, 102]]),
+        [-133, cruiser ? 863 : seat + 62, 706, 151],
         [-23, h - 42, 694, 187],
         [110, h, 716, 205],
         [249, h - 18, 757, 167],
@@ -543,9 +985,10 @@ function body(g, paint, p, dirt, faired) {
   }
   for (const s of [-1, 1]) {
     const side = group(g)
-    side.scale.z = s
-    const panel = (m, ...rows) => skin(side, m, rows, 22)
-    const z = 161
+    const panel = (m, ...rows) => {
+      skin(side, m, rows, 26, rows.length > 2)
+      if (m === paint) pipe(side, m, rows.at(-1), 2.1, 24)
+    }
     if (dirt) {
       panel(
         white,
@@ -592,21 +1035,21 @@ function body(g, paint, p, dirt, faired) {
         ],
       )
     } else {
-      panel(
-        ink,
-        [
-          [-180, seat - 12, 112],
-          [-60, 775, 190],
-          [113, 797, 204],
-          [320, 834, 115],
-        ],
-        [
-          [-156, seat - 116, 158],
-          [-60, 658, 165],
-          [131, 686, 190],
-          [305, 720, 128],
-        ],
-      )
+      const lip = [
+        [-178, seat - 14, cruiser ? 159 : 120],
+        [-131, cruiser ? 728 : 773, 162],
+        [-23, 775, 194],
+        [110, 797, 208],
+        [249, 823, 172],
+        [320, 834, 129],
+      ]
+      panel(ink, lip, [
+        [-156, seat - 116, 158],
+        [-60, 658, 165],
+        [131, 686, 190],
+        [305, 720, 128],
+      ])
+      pipe(side, ink, lip, 2.6, 32)
       if (!cruiser) {
         panel(
           ink,
@@ -880,6 +1323,20 @@ function body(g, paint, p, dirt, faired) {
         bolt(side, x, y, z, 5)
     }
     flatten(side)
+    // Bake the reflection so left and right panels share batches.
+    for (const o of [...side.children]) {
+      if (s < 0) {
+        o.geometry.scale(1, 1, -1)
+        const idx = o.geometry.index.array
+        for (let i = 0; i < idx.length; i += 3) {
+          const t = idx[i]
+          idx[i] = idx[i + 2]
+          idx[i + 2] = t
+        }
+      }
+      g.add(o)
+    }
+    g.remove(side)
     if (faired) {
       decal(g, 'APEX', 245, 677, s * 274, 282, 68, 0.355)
       decal(g, 'R A C I N G', 226, 620, s * 266, 156, 23, 0.355)
@@ -930,21 +1387,36 @@ function diskCap(g, x, y) {
   rod(g, steel, [x, y, 0], [x, y + 4, 0], 46)
   rod(g, graphite, [x, y, 0], [x, y + 6, 0], 26)
 }
-function controls(frame, handlebar, dirt, faired, paint) {
+function controls(frame, handlebar, dirt, faired, high, mount) {
   const g = handlebar
-  const high = dirt ? 185 : faired ? 0 : 105
+  rod(g, graphite, [389, mount, -62], [389, mount, 62], 14)
+  rod(g, ink, [385, 831, 0], [389, mount, 0], 26)
+  const dash = dirt ? 363 : 466
+  rod(g, ink, [389, mount, 0], [dash, 906 + high * 0.69, 0], 15)
+  for (const z of [-40, 40]) {
+    box(g, graphite, 389, mount, z, 50, 45, 28, 8)
+    for (const x of [374, 404]) rod(g, silver, [x, mount + 21, z], [x, mount + 26, z], 6, 6, 6)
+  }
   for (const s of [-1, 1]) {
     const pt = (x, y, z) => [x, y + high, z * s]
-    pipe(g, graphite, [[354, 858, s * 40], pt(379, 882, 161), pt(371, 905, 233), pt(316, 901, 351)], 13)
+    pipe(g, graphite, [[389, mount, s * 40], pt(379, 882, 161), pt(371, 905, 233), pt(316, 901, 351)], 13)
     rod(g, rubber, pt(361, 902, 252), pt(316, 901, 355), 17)
     rod(g, steel, pt(319, 901, 350), pt(312, 901, 368), 16)
     box(g, black, ...pt(365, 900, 238), 50, 50, 45, 10)
     box(g, red, ...pt(366, 925, 239), 21, 9, 16, 2)
-    pipe(g, silver, [pt(369, 904, 239), pt(431, 914, 262), pt(391, 914, 376)], 5)
+    for (let j = 0; j < 8; j++) {
+      const t = j * 12
+      rod(g, ink, pt(358 - t * 0.43, 902, 260 + t), pt(357 - t * 0.43, 902, 262 + t), 17.6)
+    }
+    box(g, graphite, ...pt(391, 903, 218), 63, 30, 28, 6)
+    rod(g, silver, pt(413, 886, 218), pt(413, 922, 218), 7, 7, 6)
+    pipe(g, silver, [pt(413, 904, 219), pt(435, 912, 249), pt(416, 916, 303), pt(391, 914, 376)], 6)
+    mesh(g, new T.SphereGeometry(10, 16, 10), silver, ...pt(391, 914, 376))
     disk(g, steel, ...pt(391, 914, 371), 8, 12)
     rod(g, black, pt(396, 911, 205), pt(388, 962, 205), 22)
     rod(g, bronze, pt(395, 925, 205), pt(389, 954, 205), 23)
-    pipe(g, black, [pt(362, 894, 242), pt(412, 859, 142), [328, 708, 58 * s]], 5)
+    rod(g, graphite, pt(389, 954, 205), pt(388, 963, 205), 25, 25, 32)
+    pipe(g, black, [pt(362, 894, 242), pt(412, dirt ? 876 : 859, 142), [389, mount, 44 * s]], 5)
     if (!dirt) {
       const g = faired ? frame : handlebar
       const x = faired ? 570 : 403
@@ -952,44 +1424,249 @@ function controls(frame, handlebar, dirt, faired, paint) {
         g,
         ink,
         [
-          [x, 909, 143 * s],
-          [x - 17, 970, 235 * s],
-          [x - 38, 1011, 317 * s],
+          [x, faired ? 857 : 900 + high, (faired ? 143 : 212) * s],
+          [x - 17, 970 + high, 235 * s],
+          [x - 38, 1011 + high, 317 * s],
         ],
         10,
       )
-      box(g, ink, x - 42, 1016, 334 * s, 62, 56, 131, 25, 0.1).rotation.x = 0.19 * s
-      box(g, steel, x - 72, 1018, 334 * s, 6, 40, 104, 3).rotation.x = 0.19 * s
+      box(g, ink, x - 42, 1016 + high, 334 * s, 62, 56, 131, 25, 0.1).rotation.x = 0.19 * s
+      box(g, steel, x - 72, 1018 + high, 334 * s, 6, 40, 104, 3).rotation.x = 0.19 * s
     }
   }
-  box(g, ink, 466, 909 + high * 0.69, 0, 50, 106, 177, 17, 0.5)
-  box(g, graphite, 441, 925 + high * 0.69, 0, 9, 75, 142, 4, 0.5)
-  if (dirt) {
-    box(g, paint, 552, 858, 0, 61, 239, 236, 30, 0.4)
-    box(g, white, 581, 866, 0, 8, 198, 181, 4, 0.4)
-    shell(g, paint, [
-      [330, 723, 715, 51],
-      [570, 789, 748, 108],
-      [769, 768, 730, 89],
-      [1086, 803, 789, 57],
-    ])
-  } else if (!faired) {
-    rod(g, ink, [470, 797, 0], [600, 780, 0], 96, 105)
-    rod(g, silver, [600, 780, 0], [613, 778, 0], 105)
-    rod(g, light, [614, 778, 0], [620, 777, 0], 90)
+  box(g, ink, dash, 909 + high * 0.69, 0, 50, 106, 177, 17, 0.5)
+  box(g, graphite, dash - 25, 925 + high * 0.69, 0, 9, 85, 154, 4, 0.5)
+  box(g, glass, dash - 29, 927 + high * 0.69, 0, 4, 72, 139, 2, 0.5)
+  for (const z of [-61, 61]) bolt(g, dash + 5, 914 + high * 0.69, z, 6)
+  for (let j = 0; j < 5; j++)
+    box(g, graphite, dash + 21 + j * 3, 927 + high * 0.69 - j * 6, 0, 6, 3, 111, 1, 0.5)
+}
+
+function headlamp(g, p) {
+  const y = p.fr + 214
+  const a = p.rake * rad + 0.11
+  const at = [157, y, 0],
+    axis = [Math.cos(a), -Math.sin(a), 0]
+  const turn = (m, points) => turned(g, m, at, points, 80, axis)
+  turn(ink, [
+    [0, -141],
+    [43, -132],
+    [74, -112],
+    [91, -79],
+    [101, -25],
+    [101, -9],
+    [97, -4],
+  ])
+  turn(silver, [
+    [99, -16],
+    [102, -14],
+    [103, -9],
+    [103, 0],
+    [98, 5],
+    [92, 5],
+    [90, 2],
+  ])
+  turn(black, [
+    [91, -6],
+    [92, 3],
+    [85, 3],
+    [84, -6],
+  ])
+  turn(steel, [
+    [0, -70],
+    [32, -67],
+    [54, -56],
+    [71, -39],
+    [85, -10],
+    [85, 0],
+  ])
+  turn(silver, [
+    [0, -56],
+    [23, -52],
+    [29, -28],
+    [31, -22],
+    [0, -22],
+  ])
+  turn(light, [
+    [0, -17],
+    [16, -18],
+    [22, -22],
+    [22, -24],
+  ])
+  turn(light, [
+    [77, -6],
+    [77, -2],
+    [81, -2],
+    [81, -6],
+  ])
+  const lens = glass.clone()
+  lens.color.setHex(0xacc7dd)
+  lens.opacity = 0.34
+  lens.depthWrite = false
+  turn(lens, [
+    [86, 1],
+    [72, 5],
+    [54, 8],
+    [33, 10],
+    [0, 11],
+  ])
+  for (const s of [-1, 1]) {
+    rod(g, graphite, [0, 537, s * 103], [98, y + 32, s * 97], 13)
+    bolt(g, 98, y + 32, s * 102)
   }
 }
+
+let coilTemplate
+function forkCoil() {
+  if (coilTemplate) return coilTemplate.clone()
+  const geo = new T.TubeGeometry(
+    new T.CatmullRomCurve3(
+      Array.from({ length: 140 }, (_, i) =>
+        V(Math.cos(i * 0.6) * 14, (460 * i) / 139, Math.sin(i * 0.6) * 14),
+      ),
+    ),
+    420,
+    2.6,
+    6,
+  )
+  coilTemplate = new T.BufferGeometry().copy(geo)
+  return geo
+}
+
+let wireTemplate
+function springWire() {
+  if (wireTemplate) return wireTemplate.clone()
+  const helix = Array.from({ length: 321 }, (_, i) => {
+    const t = i / 40,
+      y = 8.5 + t * 17 + T.MathUtils.clamp((t - 1) / 6, 0, 1) * 100
+    return V(45 * Math.cos(t * 2 * pi), y, 45 * Math.sin(t * 2 * pi))
+  })
+  const curve = new T.CatmullRomCurve3(helix)
+  const geo = new T.TubeGeometry(curve, 400, 9, 12)
+  const pos = geo.attributes.position,
+    extended = pos.clone()
+  for (let i = 0; i < pos.count; i++) {
+    const t = curve.getUtoTmapping(Math.floor(i / 13) / 400) * 8
+    const y = T.MathUtils.clamp(pos.getY(i), 0, 253)
+    pos.setY(i, y)
+    extended.setY(i, y + 100 * T.MathUtils.clamp((t - 1) / 6, 0, 1))
+  }
+  geo.morphAttributes.position = [extended]
+  wireTemplate = new T.BufferGeometry().copy(geo)
+  return geo
+}
+
+// Fixed eyes and damper body. Only the gap between the spring seats varies.
+// Morph the pitch, leaving the wire diameter and closed end turns unchanged.
 function shock(g) {
-  rod(g, black, [0, 0, 0], [0, 324, 0], 25)
-  rod(g, gold, [0, 197, 0], [0, 307, 0], 37)
-  const helix = Array.from({ length: 162 }, (_, i) => [
-    Math.cos(i * 0.32) * 49,
-    22 + i * 1.67,
-    Math.sin(i * 0.32) * 49,
-  ])
-  pipe(g, mat(0xffc312, 0.35, 0.27), helix, 9, 225)
-  for (const y of [15, 291, 303]) rod(g, steel, [0, y, 0], [0, y + 10, 0], 55)
-  flatten(g)
+  const upper = group(g)
+  const shaft = rod(group(g, 0, 29), silver, [0, 0, 0], [0, 1, 0], 10, 10, 32)
+  assembly([g, upper], 'shock', (g, upper) => {
+    for (const end of [g, upper]) {
+      const sign = end === g ? 1 : -1
+      for (const s of [-1, 1]) {
+        box(end, graphite, 0, 15 * sign, s * 19, 34, 34, 11, 5)
+        disk(end, graphite, 0, 0, s * 19, 19, 12)
+        bolt(end, 0, 0, s * 27, 11)
+      }
+      disk(end, steel, 0, 0, 0, 14, 39)
+    }
+    turned(
+      g,
+      steel,
+      [0, 0, 0],
+      [
+        [10, 21],
+        [32, 22],
+        [51, 30],
+        [54, 33],
+        [54, 39],
+        [14, 39],
+      ],
+    )
+    turned(
+      g,
+      rubber,
+      [0, 39, 0],
+      [
+        [12, 0],
+        [24, 0],
+        [24, 7],
+        [20, 10],
+        [22, 14],
+        [21, 21],
+        [16, 23],
+        [16, 26],
+        [11, 28],
+      ],
+    )
+    turned(
+      upper,
+      ink,
+      [0, 0, 0],
+      [
+        [10, -184],
+        [23, -184],
+        [27, -181],
+        [27, -63],
+        [34, -48],
+        [34, -27],
+        [19, -22],
+      ],
+    )
+    for (const y of [-181, -171]) rod(upper, steel, [0, y, 0], [0, y + 5, 0], 28, 28, 40)
+    turned(
+      upper,
+      gold,
+      [0, 0, 0],
+      [
+        [25, -75],
+        [49, -75],
+        [53, -72],
+        [53, -66],
+        [42, -62],
+        [41, -38],
+        [31, -36],
+      ],
+    )
+    for (const y of [-60, -47]) {
+      rod(upper, graphite, [0, y, 0], [0, y + 10, 0], 46, 46, 48)
+      for (let j = 0; j < 12; j++) {
+        const t = (j * pi) / 6
+        box(upper, steel, 46 * Math.cos(t), y + 5, 46 * Math.sin(t), 6, 10, 13, 1).rotation.y = -t
+      }
+    }
+    // Piggyback reservoir with compression adjuster.
+    rod(upper, graphite, [0, -33, 0], [58, -33, 70], 20, 20, 28)
+    turned(
+      upper,
+      gold,
+      [58, 0, 70],
+      [
+        [0, -140],
+        [24, -140],
+        [29, -135],
+        [29, -38],
+        [26, -26],
+        [20, -17],
+        [0, -17],
+      ],
+    )
+    for (const y of [-134, -124, -47]) rod(upper, ink, [58, y, 70], [58, y + 5, 70], 30, 30, 32)
+    rod(upper, steel, [58, -20, 70], [58, -10, 70], 14, 14, 6)
+    rod(upper, gold, [58, -10, 70], [58, -5, 70], 8)
+  })
+  const wire = mat(0xffc312, 0.35, 0.27)
+  const geo = springWire()
+  const coil = mesh(g, geo, wire, 0, 39, 0)
+  return {
+    upper,
+    fit(length) {
+      upper.position.y = length
+      shaft.scale.y = Math.max(1, length - 209)
+      coil.morphTargetInfluences[0] = (length - 114 - 253) / 100
+    },
+  }
 }
 const rearPitchRadius = 105
 // Roller chain wrapped around the rear sprocket (on the wheel) and the
@@ -1000,10 +1677,16 @@ function makeChain(root) {
   const pitch = 15.875,
     zc = -120,
     max = 160
-  const plate = mergeGeometries([
-    new RoundedBoxGeometry(pitch + 8.5, 12.5, 1.6, 1, 0.7).translate(0, 0, 7.2),
-    new RoundedBoxGeometry(pitch + 8.5, 12.5, 1.6, 1, 0.7).translate(0, 0, -7.2),
-  ])
+  const link = new T.Shape()
+  link.moveTo(0, 4)
+  link.lineTo(8, 6)
+  link.absarc(8, 0, 6, pi * 0.5, -pi * 0.5, true)
+  link.lineTo(0, -4)
+  link.lineTo(-8, -6)
+  link.absarc(-8, 0, 6, -pi * 0.5, -pi * 1.5, true)
+  link.closePath()
+  const profile = new T.ExtrudeGeometry(link, { depth: 1.6, bevelEnabled: false, curveSegments: 4 })
+  const plate = mergeGeometries([profile.clone().translate(0, 0, 6.4), profile.translate(0, 0, -8)])
   const roller = mergeGeometries([
     new T.CylinderGeometry(5, 5, 12.6, 10).rotateX(pi / 2).translate(-pitch / 2, 0, 0),
     new T.CylinderGeometry(2.4, 2.4, 19.5, 6).rotateX(pi / 2).translate(-pitch / 2, 0, 0),
@@ -1088,6 +1771,63 @@ function makeChain(root) {
   }
   return { update, parts: [plates, rollers, sprocket] }
 }
+function swingarm(arm) {
+  for (const s of [-1, 1]) {
+    const a = 142 * s
+    shell(arm, graphite, [
+      [-40, 26, -21, 17, a],
+      [35, 43, -32, 23, a],
+      [318, 100, -18, 27, a],
+      [512, 63, -52, 32, a],
+      [553, 34, -47, 19, a],
+    ])
+    pipe(
+      arm,
+      steel,
+      [
+        [87, 48, s * 159],
+        [161, 66, s * 162],
+        [323, 89, s * 165],
+        [455, 66, s * 169],
+      ],
+      3,
+    )
+    pipe(
+      arm,
+      graphite,
+      [
+        [88, 39, s * 160],
+        [151, 61, s * 161],
+        [320, 82, s * 165],
+        [453, 61, s * 168],
+      ],
+      6,
+    )
+    box(arm, ink, 260, 32, s * 168, 358, 37, 10, 5, 0.099)
+    box(arm, graphite, 0, 0, s * 173, 54, 49, 10, 5)
+    rod(arm, steel, [-40, 0, s * 161], [-16, 0, s * 161], 6, 6, 6)
+    disk(arm, graphite, 0, 0, s * 138, 24, 83)
+    for (let i = 0; i < 6; i++) box(arm, ink, 36 + 6 * i, 17, s * 170, 2, 6, 2)
+    box(arm, steel, 31, 3, s * 166, 126, 37, 7, 3)
+    bolt(arm, 0, 0, s * 182, 20)
+    bolt(arm, 427, 21, s * 174, 12)
+  }
+  box(arm, ink, 67, 84, 108, 97, 51, 43, 13, -0.28)
+  pipe(
+    arm,
+    black,
+    [
+      [68, 95, 118],
+      [105, 100, 148],
+      [322, 106, 154],
+      [480, 76, 151],
+      [531, 91, 117],
+    ],
+    4,
+  )
+  for (const x of [140, 330]) bolt(arm, x, 104, 161, 5)
+}
+
 export function makeBike(scene, p) {
   const dirt = ['Enduro', 'Motocross', 'Adventure'].includes(p.name)
   const faired = ['Sport touring', 'Supersport'].includes(p.name)
@@ -1101,11 +1841,21 @@ export function makeBike(scene, p) {
   const front = group(root),
     rear = group(root)
   const neck = rod(root, graphite, [0, 0, 0], [0, 1, 0], 42)
+  const stem = rod(root, graphite, [0, 0, 0], [0, 1, 0], 21)
+  const seal = dirt ? 390 : 290
+  const sliders = group(fork)
+  for (const s of [-1, 1]) {
+    rod(sliders, silver, [0, 0, s * 103], [0, 1, s * 103], 22, 22, 48)
+  }
+  flatten(sliders)
+  const hoses = group(fork, 0, 190)
+  for (const s of [-1, 1]) rod(hoses, black, [-43, 0, s * 116], [-43, 1, s * 116], 4)
+  flatten(hoses)
   wheel(front, p.fr, true, dirt, paint)
   wheel(rear, p.rr, false, dirt, paint)
   const frontGround = tireContact(front, p.fr, 7)
   const rearGround = tireContact(rear, p.rr, 7)
-  engine(frame, p, dirt)
+  assembly([frame], dirt ? 'trail' : p.name === 'Cruiser' ? 'cruiser' : 'street', (g) => engine(g, p, dirt))
   const panels = group(frame),
     initialHeight = p.height
   body(panels, paint, p, dirt, faired)
@@ -1113,13 +1863,40 @@ export function makeBike(scene, p) {
   // steering axis as the fork. Frame-mounted mirrors stay on the fairing.
   const steeringHead = group(frame, 338, 802, 0)
   const handlebar = group(steeringHead, -338, -802, 0)
-  controls(frame, handlebar, dirt, faired, paint)
-  flatten(handlebar)
-  shock(spring)
-  fender(arm, p.rr, ink, dirt ? 80 : 111, 0.54, 1.98)
-  if (!dirt) fender(fork, p.fr, paint, 81, 0.32, 2.1)
+  const rise = dirt ? 185 : faired ? 0 : 105
+  const mount = dirt ? 1020 : 858 + rise * 0.4
+  assembly([frame, handlebar], `bars-${rise}`, (frame, bars) =>
+    controls(frame, bars, dirt, faired, rise, mount),
+  )
+  if (!dirt && !faired) headlamp(upper, p)
+  // Connect the guide on the yoke to each master cylinder even under steering flex.
+  const leads = [-1, 1].map(() => rod(root, black, [0, 0, 0], [0, 1, 0], 4))
+  const damper = shock(spring)
+  const bridge = rod(root, graphite, [0, 0, 0], [0, 1, 0], 19)
+  const hugger = group(root)
+  const mudguard = group(dirt ? upper : fork)
+  fender(hugger, p.rr, ink, dirt ? 80 : 111, 0.54, 1.98)
+  for (const s of [-1, 1]) {
+    const z = dirt ? 80 : 111
+    rod(hugger, ink, [p.rr * 0.92, 52, 132 * s], [p.rr * 0.79, p.rr * 0.56, z * s * 0.86], 12, 9)
+  }
+  const guardHeight = p.fr + (0.73 * p.ft) / Math.cos(p.rake * rad)
+  if (dirt) {
+    // Clear the top of the tire with the fork fully compressed.
+    const r = guardHeight
+    shell(mudguard, paint, [
+      [-142, r + 22, r + 9, 43],
+      [60, r + 49, r + 20, 77],
+      [193, r + 25, r - 4, 86],
+      [345, r - 38, r - 68, 87],
+      [535, r - 99, r - 111, 51],
+    ])
+    box(mudguard, paint, 65, r + 132, 0, 56, 201, 229, 24)
+    box(mudguard, white, 93, r + 134, 0, 9, 167, 196, 4)
+    for (const z of [-92, 92]) rod(mudguard, graphite, [0, r + 116, z], [68, r + 116, z], 17)
+  } else fender(mudguard, p.fr, paint, 81, 0.32, 2.1)
   if (p.name === 'Cruiser') {
-    fender(arm, p.rr + 8, paint, 117, 0.75, 2.96)
+    fender(hugger, p.rr + 8, paint, 117, 0.75, 2.96)
     for (const s of [-1, 1]) {
       const z = 139 * s
       pipe(
@@ -1146,87 +1923,45 @@ export function makeBike(scene, p) {
       )
     }
   }
-  for (const s of [-1, 1]) {
-    const z = s * 103
-    rod(upper, p.name === 'Cruiser' ? silver : gold, [0, 290, z], [0, dirt ? 835 : 658, z], 29, 27)
-    for (const y of [292, 303, 323, 533, 634, 659])
-      rod(upper, y === 303 ? black : ink, [0, y - 6, z], [0, y + 7, z], 31)
-    rod(fork, silver, [0, 35, z], [0, 413, z], 22)
-    rod(fork, graphite, [0, 0, z], [0, 74, z], 34, 29)
-    disk(fork, ink, 0, 0, z, 37, 44)
-    bolt(fork, 0, 0, s * 127, 21)
-    box(fork, graphite, -95, 55, s * 89, 60, 106, 49, 15, -0.52)
-    for (let j = 0; j < 3; j++) disk(fork, bronze, -124 + j * 17, 31 + j * 29, s * 115, 17, 14)
-    pipe(
-      fork,
-      black,
-      [
-        [-125, 73, z],
-        [-59, 197, z],
-        [-46, 325, z],
-        [-51, 499, z],
-      ],
-      5,
-    )
-    // Banjo fitting, hose guide and opposed pad carriers at the caliper.
-    bolt(fork, -119, 79, s * 122, 7)
-    for (const offset of [-1, 1]) box(fork, bronze, -116, 62, s * 74 + offset * 7, 22, 82, 5, 2, -0.48)
-    rod(fork, steel, [-59, 191, z], [-57, 205, z], 7)
-    pipe(
-      upper,
-      black,
-      [
-        [-51, 388, z],
-        [-54, 520, z],
-        [-84, 601, s * 145],
-        [-68, 645, s * 208],
-      ],
-      4,
-    )
-    rod(upper, steel, [-52, 507, z], [-53, 520, z], 6)
-    if (!dirt) box(fork, ink, 0, 181, s * 90, 62, 206, 25, 11)
-    else box(fork, paint, 16, 168, s * 115, 64, 245, 39, 11)
-    const a = 142 * s
-    shell(arm, graphite, [
-      [-40, 26, -21, 17, a],
-      [35, 43, -32, 23, a],
-      [318, 100, -18, 27, a],
-      [512, 63, -52, 32, a],
-      [553, 34, -47, 19, a],
-    ])
-    box(arm, ink, 260, 32, s * 168, 358, 37, 10, 5, 0.099)
-    box(arm, steel, 31, 3, s * 166, 126, 37, 7, 3)
-    bolt(arm, 0, 0, s * 179, 20)
-    bolt(arm, 427, 21, s * 174, 12)
-  }
-  for (const y of [537, 635]) box(upper, graphite, 0, y, 0, 72, 37, 257, 17)
-  box(arm, ink, 67, 84, 108, 97, 51, 43, 13, -0.28)
-  pipe(
-    arm,
-    black,
-    [
-      [68, 95, 118],
-      [105, 100, 148],
-      [322, 106, 154],
-      [480, 76, 151],
-      [531, 91, 117],
-    ],
-    4,
+  disk(hugger, steel, 0, 0, 0, 16, 285)
+  assembly([arm], 'swingarm', swingarm)
+  const finish = dirt ? 'dirt' : p.name === 'Cruiser' ? 'chrome' : 'gold'
+  assembly(
+    [fork, upper],
+    `fork-${finish}`,
+    (fork, upper) => {
+      for (const s of [-1, 1]) forkLeg(upper, fork, p, dirt, seal, s, paint)
+      disk(fork, steel, 0, 0, 0, 16, 207)
+      for (const y of [dirt ? 650 : 537, dirt ? 764 : 635]) {
+        box(upper, graphite, -6, y, 0, 66, 32, 211, 12)
+        for (const s of [-1, 1]) {
+          const z = s * 103
+          turned(
+            upper,
+            graphite,
+            [0, y, z],
+            [
+              [28, -17],
+              [36, -17],
+              [39, -14],
+              [39, 14],
+              [36, 17],
+              [28, 17],
+            ],
+            36,
+          )
+          box(upper, graphite, -32, y, s * 123, 32, 30, 27, 5)
+          box(upper, black, -32, y, s * 123, 33, 1.8, 28)
+          for (const h of [-8, 8]) bolt(upper, -33, y + h, s * 138, 5)
+        }
+      }
+    },
+    paint,
   )
-  for (const x of [140, 330]) bolt(arm, x, 104, 161, 5)
   // Cutaway internals (hidden unless display({cutaway:true})).
   const forkSprings = [],
     damperRods = []
-  const coil = new T.TubeGeometry(
-    new T.CatmullRomCurve3(
-      Array.from({ length: 140 }, (_, i) =>
-        V(Math.cos(i * 0.6) * 14, (460 * i) / 139, Math.sin(i * 0.6) * 14),
-      ),
-    ),
-    420,
-    2.6,
-    6,
-  )
+  const coil = forkCoil()
   const springMat = mat(0x2f8cff, 0.5, 0.3),
     oilMat = mat(0xffb030, 0.1, 0.2, { transparent: true, opacity: 0.45 }),
     pistonMat = mat(0xe0e0e0, 0.9, 0.2)
@@ -1238,28 +1973,34 @@ export function makeBike(scene, p) {
     const sp = mesh(group(fork), coil, springMat, 0, 110, z)
     forkSprings.push(sp)
     const dr = group(upper)
-    rod(dr, pistonMat, [0, 300, z], [0, 640, z], 6)
-    disk(dr, pistonMat, 0, 300, z, 17, 10)
+    rod(dr, pistonMat, [0, seal + 6, z], [0, dirt ? 775 : 640, z], 6)
+    rod(dr, pistonMat, [0, seal + 6, z], [0, seal + 16, z], 17)
     damperRods.push(dr)
   }
-  const shockPiston = group(spring)
-  rod(shockPiston, pistonMat, [0, 197, 0], [0, 320, 0], 8)
-  rod(shockPiston, oilMat, [0, 10, 0], [0, 200, 0], 22)
+  const shockPiston = group(damper.upper)
+  rod(shockPiston, oilMat, [0, -178, 0], [0, -47, 0], 22)
+  const piston = rod(shockPiston, pistonMat, [0, -5, 0], [0, 5, 0], 20)
   const cutParts = [...forkSprings.map((o) => o.parent), ...damperRods, shockPiston]
   cutParts.forEach((o) => (o.visible = false))
-  for (const obj of [fork, arm, upper]) flatten(obj)
+  for (const obj of [fork, upper, hugger, mudguard]) flatten(obj)
   const drive = makeChain(root)
   // Linkage rocker joining the swingarm pivot to the shock's lower mount,
   // a pair of forged plates with bolt bosses at both ends.
-  const unitRod = new T.CylinderGeometry(1, 1, 1, 14)
+  const unitRod = new RoundedBoxGeometry(2.4, 1, 0.65, 2, 0.16)
   const rocker = [-1, 1].map((s) => {
     const m = new T.Mesh(unitRod, graphite)
-    m.userData.z = s * 30
+    m.userData.z = s * 34
     root.add(m)
     return m
   })
   const rockerBolts = [0, 1].map(() => {
-    const m = new T.Mesh(new T.CylinderGeometry(14, 14, 84, 6).rotateX(pi / 2), silver)
+    const m = new T.Mesh(
+      mergeGeometries([
+        new T.CylinderGeometry(12, 12, 92, 6).rotateX(pi / 2),
+        ...[-1, 1].map((s) => new T.CylinderGeometry(19, 19, 10, 24).rotateX(pi / 2).translate(0, 0, s * 34)),
+      ]),
+      silver,
+    )
     root.add(m)
     return m
   })
@@ -1305,10 +2046,6 @@ export function makeBike(scene, p) {
       const w = box(panels, ink, half - 230, 760, s * 205, 150, 10, 85, 4, 0.12)
       w.rotation.x = s * 0.4
     }
-  if (dirt && p.name !== 'Adventure') {
-    const plate = box(upper, white, 75, 760, 0, 14, 210, 230, 6)
-    plate.rotation.z = -0.25
-  }
   // Rider
   const rider = makeRider(p)
   frame.add(rider.root)
@@ -1350,7 +2087,7 @@ export function makeBike(scene, p) {
   })
   // Isolate tube casings from the wheel hardware that shares the same finish.
   const casings = new Set()
-  for (const assembly of [fork, upper, spring]) {
+  for (const assembly of [fork, upper, spring, sliders, damper.upper]) {
     for (const obj of assembly.children) {
       if (!obj.isMesh || ![silver, ink, black, gold, rim].some((m) => bodyCopies.get(m) === obj.material))
         continue
@@ -1452,6 +2189,11 @@ export function makeBike(scene, p) {
     else shadows.splice(0).forEach(([o, c]) => (o.castShadow = c))
     return state
   }
+  function connect(part, start, end) {
+    part.position.lerpVectors(start, end, 0.5)
+    part.scale.y = start.distanceTo(end)
+    part.quaternion.setFromUnitVectors(Yax, end.clone().sub(start).normalize())
+  }
   const qRake = new T.Quaternion(),
     qSteer = new T.Quaternion(),
     qSpin = new T.Quaternion(),
@@ -1480,6 +2222,8 @@ export function makeBike(scene, p) {
     const p = sim.p
     front.scale.set(p.fr / nominalFront, p.fr / nominalFront, 1)
     rear.scale.set(p.rr / nominalRear, p.rr / nominalRear, 1)
+    if (dirt) mudguard.position.y = p.fr + (0.73 * p.ft) / Math.cos(p.rake * rad) - guardHeight
+    else mudguard.scale.copy(front.scale)
     const { f, r, pitch } = sim,
       lean = sim.lean * rad,
       c = Math.cos(lean)
@@ -1524,16 +2268,31 @@ export function makeBike(scene, p) {
     fork.quaternion.copy(qRake).multiply(qSteer)
     if (Number.isFinite(sim.flex) && sim.flex) fork.quaternion.multiply(qFlex.setFromAxisAngle(X, sim.flex))
     front.quaternion.copy(fork.quaternion).multiply(qSpin.setFromAxisAngle(Z, -rake - f.spin))
-    upper.position
-      .copy(fork.position)
-      .add(V(0, -f.delta / Math.cos(rake), 0).applyQuaternion(fork.quaternion))
+    const compression = f.delta / Math.cos(rake)
+    sliders.scale.y = Math.max(70, seal - compression)
+    hoses.scale.y = Math.max(1, 324 - compression)
+    upper.position.copy(fork.position).add(V(0, -compression, 0).applyQuaternion(fork.quaternion))
     upper.quaternion.copy(fork.quaternion)
     const toFrame = (x, y, z = 0) => V(x, y, z).applyAxisAngle(Z, pitch).add(frame.position)
-    const head = toFrame(338, 802)
-    const clampPoint = V(0, 552, 0).applyQuaternion(upper.quaternion).add(upper.position)
-    neck.position.lerpVectors(head, clampPoint, 0.5)
-    neck.scale.y = head.distanceTo(clampPoint)
-    neck.quaternion.setFromUnitVectors(Yax, clampPoint.sub(head).normalize())
+    const atBar = (x, y, z) =>
+      V(x, y, z)
+        .sub(steeringHead.position)
+        .applyQuaternion(steeringHead.quaternion)
+        .add(steeringHead.position)
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1,
+        lead = leads[i]
+      const guide = (dirt ? V(8, 654, s * 103) : V(-48, 576, s * 127))
+        .applyQuaternion(upper.quaternion)
+        .add(upper.position)
+      const end = (dirt ? atBar(389, mount, s * 44) : atBar(386, 893 + rise, s * 211))
+        .applyAxisAngle(Z, pitch)
+        .add(frame.position)
+      connect(lead, guide, end)
+    }
+    const atFork = (y) => V(0, y, 0).applyQuaternion(upper.quaternion).add(upper.position)
+    connect(neck, toFrame(338, 802), atFork(dirt ? 650 : 552))
+    connect(stem, atBar(389, mount, 0).applyAxisAngle(Z, pitch).add(frame.position), atFork(dirt ? 764 : 635))
     const hasGeom = geom && finite(geom.pivotX, geom.pivotY)
     const pivotLocal = hasGeom ? [geom.pivotX, geom.pivotY] : [-178, p.pivot ?? 430]
     const pivot = toFrame(...pivotLocal),
@@ -1541,6 +2300,9 @@ export function makeBike(scene, p) {
     arm.position.copy(rear.position)
     arm.rotation.z = Math.atan2(link.y, link.x)
     arm.scale.x = link.length() / 534
+    hugger.position.copy(arm.position)
+    hugger.rotation.z = arm.rotation.z
+    hugger.scale.copy(rear.scale)
     const start =
       geom && finite(geom.bottomX, geom.bottomY)
         ? toFrame(geom.bottomX, geom.bottomY)
@@ -1555,8 +2317,10 @@ export function makeBike(scene, p) {
         : toFrame(-176, p.name === 'Cruiser' ? 629 : 706)
     ).sub(start)
     spring.rotation.z = Math.atan2(-v.x, v.y)
-    spring.scale.y = v.length() / 324
-    if (state.cutaway && !state.ghost) {
+    damper.fit(v.length())
+    connect(bridge, start.clone().add(v), toFrame(-99, 702))
+    piston.position.y = T.MathUtils.clamp(213 - v.length(), -172, -52)
+    if ((state.cutaway || state.engineering) && !state.ghost) {
       // Fork spring spans lower leg to the cartridge cap in the upper tube.
       const len = Math.max(120, restLen - f.delta / Math.cos(rake))
       for (const sp of forkSprings) sp.scale.y = len / restLen
@@ -1584,12 +2348,7 @@ export function makeBike(scene, p) {
       root.position.clone().addScaledVector(zAxis, side * 12),
     )
     if (state.rider) {
-      for (let i = 0; i < 2; i++)
-        grips[i]
-          .set(335, 905 + (dirt ? 185 : faired ? 0 : 105), (i ? 1 : -1) * 306)
-          .sub(steeringHead.position)
-          .applyQuaternion(steeringHead.quaternion)
-          .add(steeringHead.position)
+      for (let i = 0; i < 2; i++) grips[i].copy(atBar(335, 905 + rise, (i ? 1 : -1) * 306))
       const sp = sim.p || p
       // Absolute rider lean beyond the bike's lean reads as hanging off.
       const torsoOffset = Number.isFinite(sim.riderLean)
@@ -1606,7 +2365,7 @@ export function makeBike(scene, p) {
     }
     return {
       fork: fork.localToWorld(V(0, 302, 103)),
-      shock: spring.localToWorld(V(0, 176, 26)),
+      shock: spring.localToWorld(V(0, (v.length() * 176) / 324, 26)),
       cg: root.localToWorld(
         toFrame(
           cgX,
@@ -1617,8 +2376,8 @@ export function makeBike(scene, p) {
       rear: rear.getWorldPosition(V()),
       front: front.getWorldPosition(V()),
       seat: root.localToWorld(toFrame(-260, p.height)),
-      bars: root.localToWorld(toFrame(338, 802)),
-      engine: root.localToWorld(toFrame(20, 380, 150)),
+      bars: handlebar.localToWorld(V(372, 884 + rise, 151)),
+      engine: root.localToWorld(toFrame(-50, 392, 195)),
       head: state.rider ? rider.root.children[0].localToWorld(V(0, 600, 0)) : null,
     }
   }
