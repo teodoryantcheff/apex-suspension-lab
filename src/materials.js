@@ -92,10 +92,11 @@ const details = {
     diffuseColor.rgb*=mix(vec3(.82,.72,.7),vec3(1.16,1.2,1.22),smoothstep(.32,.68,g.a));`,
   // Fluted reflector behind clear glass.
   lens: `float rib=.5+.5*sin(vObj.z*.42);diffuseColor.rgb*=.5+rib;roughnessFactor+=rib*.2;`,
-  // Turned friction ring. The lines run around the axle.
+  // Turned friction ring. The lines run around the axle. The vent bores stay
+  // dark, as little light gets into them.
   disc: `float reach=length(vObj.xy);
     float turned=textureGrad(grain,vec2(reach/34.,.3),vec2(dFdx(reach)/34.,0.),vec2(dFdy(reach)/34.,0.)).b;
-    roughnessFactor+=(turned-.5)*.3;diffuseColor.rgb*=.74+turned*.52;`,
+    roughnessFactor+=(turned-.5)*.3;diffuseColor.rgb*=(.74+turned*.52)*mix(.12,1.,step(.5,abs(vFacing.z)));`,
 }
 
 const lightsBegin = () =>
@@ -157,7 +158,7 @@ function patch(shader, kind) {
         ${
           disc
             ? // Turned metal smears a reflection along the spokes.
-              `{vec3 across=normalize(vSpoke)*.26;
+              `{vec3 across=normalize(vSpoke)*.42;
               radiance=.4*radiance
                 +.3*getIBLRadiance(geometryViewDir,normalize(normal+across),material.roughness)
                 +.3*getIBLRadiance(geometryViewDir,normalize(normal-across),material.roughness);}`
@@ -223,8 +224,8 @@ export const ink = phys(0x161718, 0, 0.42, { clearcoat: 0.8, clearcoatRoughness:
   graphite = as('cast', mat(0x3a3b3e, 0.85, 0.44)),
   bronze = as('heat', mat(0xad9076, 1, 0.27)),
   gold = as('anodized', mat(0xc98225, 1, 0.21)),
-  discF = as('disc', mat(0xb6b5b3, 1, 0.3)),
-  discR = as('disc', mat(0xb6b5b3, 1, 0.3)),
+  discF = as('disc', mat(0xb6b5b3, 0.8, 0.38)),
+  discR = as('disc', mat(0xb6b5b3, 0.8, 0.38)),
   chainPlate = as('brushed', mat(0x595856, 1, 0.3)),
   chainRoller = as('polished', mat(0xc4bcad, 1, 0.24)),
   red = phys(0xc81e08, 0.1, 0.3, { clearcoat: 1, clearcoatRoughness: 0.03 }),

@@ -97,7 +97,7 @@ export function createView(host, onOrbit, invalidate) {
   bumpGeometry.computeVertexNormals()
   const obstacle = new T.Mesh(
     bumpGeometry,
-    new T.MeshLambertMaterial({ color: 0x17130f, side: T.DoubleSide }),
+    new T.MeshLambertMaterial({ color: 0x202226, side: T.DoubleSide }),
   )
   scene.add(obstacle)
   const road = makeRoad(scene)
