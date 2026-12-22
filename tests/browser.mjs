@@ -132,6 +132,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#clock').textContent === '2.76 s')
   await click('#guide')
   const guide = page.locator('#userGuide')
+  assert.equal(await page.locator('i[data-lucide]').count(), 0, 'every icon is bundled')
   assert.match(await guide.locator('article').textContent(), /Emergency braking/)
   const repo = 'https://github.com/teodoryantcheff/apex-suspension-lab'
   assert.equal(await guide.locator('footer b').textContent(), 'v' + pkg.version)

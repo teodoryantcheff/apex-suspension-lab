@@ -8,9 +8,16 @@ Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 brow
 
 ## In-app user guide
 
-Choose **Guide** (the question mark in the top bar) for a first experiment on braking and weight transfer. Select a section in the sidebar or use the section menu on a small screen. The guide covers the four control tabs, undo, camera and overlays, scenario directory, replay, lessons, A/B comparisons, saved setups and telemetry. Opening the guide holds the current frame. Close it with **×** or **Escape** to continue.
+The four main screens are **Ride**, **Tests**, **Lessons** and **Bench**. Choose the question mark in the top bar for a first experiment on braking and weight transfer. Select a section in the sidebar or use the section menu on a small screen. The guide covers parts and their settings, camera and overlays, every test, replay, lessons, Bench, A/B comparisons, saved setups and telemetry. Opening the guide holds the current frame. Close it with **×** or **Escape** to continue.
 
 The guide works offline. Its footer shows the package version, Git commit and commit date, with links to [the official repository](https://github.com/teodoryantcheff/apex-suspension-lab) and [teodoryantcheff](https://github.com/teodoryantcheff), the app author. Only opening external links requires a connection. Vite reads the revision at build or dev server startup. Builds from source archives without Git history show the version alone.
+
+## Change a part and test it
+
+1. **Ride** shows the live motorcycle. Select a label, such as **Front fork**, to move in on that part and open its settings. On a phone, the parts are listed below the picture.
+2. Change a setting, choose a test beside **Run** and press it. To browse all tests as pictures, open **Tests**.
+3. The result card explains what changed and lists the runs **Before** and **Now**. The chart draws both, with buttons for events such as **Peak dive**.
+4. Move a slider in the card to run the test again. **Change something else** opens another part. **Compare** puts both setups side by side.
 
 ## Guided experiments
 
@@ -20,7 +27,7 @@ The ten experiments cover countersteering, trail braking, rebound packing, botto
 
 ## Slow-motion demonstrations
 
-Choose a scenario beside **Run**. Countersteering and Steering impulse start in front view at 0.1×. **Steering ×10** magnifies the wheel, bars and hand movement up to a 25° display limit. Click it for true scale. The readouts and graphs always use the simulated angles. Choose **Opposite lock** or **Peak wobble** to freeze the largest deflection.
+Choose a test under **Tests**. Countersteering and Steering impulse start in front view at 0.1×. **Steering ×10** magnifies the wheel, bars and hand movement up to a 25° display limit. Click it for true scale. The readouts and graphs always use the simulated angles. Choose **Opposite lock** or **Peak wobble** to freeze the largest deflection.
 
 Wheelie and Stoppie start in side view at 0.5×. They use stronger rider shifts and a later lift intervention than live riding. **Peak lift** jumps to the highest clearance between the unloaded tire and road. Lift depends on geometry, power and grip. If the tire stays planted, **No lift · Min load** jumps to the lowest wheel load instead. Emergency braking and Motocross jump also have shortcuts for peak dive and landing. A manually selected playback speed takes precedence.
 
@@ -37,32 +44,34 @@ For development, use `npm run dev` and open the URL printed by Vite.
 
 ## Edit, undo and share
 
-- Change a setting while a scenario is on screen and it runs again when you let go. The view stays at the same moment and **View details** draws the previous run as dashed lines. Throttle, brakes, lean and other inputs that the scenario scripts switch back to live riding instead.
-- The line above **Run** names the last change. Use the arrows beside it or Ctrl+Z and Ctrl+Shift+Z to undo and redo, including **Reset**, a change of bike, a loaded setup or a closed comparison.
-- The current setups and scenario are kept in this browser and restored on your next visit.
+- Without a comparison, a test compares the setup on the bike with the one from the last ride. **Use as before** beside the chart makes the current setup the new reference.
+- Change a setting in the result card or in Bench while a test is on screen and it runs again when you let go. The view stays at the same moment. Throttle, brakes, lean and other inputs that the test scripts switch back to live riding instead.
+- The line below the settings names the last change. Use the arrows beside it or Ctrl+Z and Ctrl+Shift+Z to undo and redo, including **Reset**, a change of bike, a loaded setup or a closed comparison.
+- The current setups and test are kept in this browser and restored on your next visit.
 - In **Setups**, **Copy link** creates an address containing the active setup, or both sides of a comparison. The settings follow the `#` sign and are not sent to the server. Links copied from an offline page open the public site. **Export saved** and **Import** move saved setups between browsers as a JSON file.
 
 ## Compare your own setups
 
-1. Select **Enduro** and click **Compare**. Setup B starts as a copy of A.
-2. Under **Setup → Rear shock**, increase rebound damping on B. Drag the force curve or use the sliders. Low and high speed refer to suspension movement, independent of road speed.
+1. Select **Enduro**, open **Bench** and click **Compare**. The current setup becomes B and A starts as a copy. After a test with a change, A is the setup from before.
+2. Choose **Edit B**, open **Rear shock** and increase rebound damping. Drag the force curve or use the sliders. Low and high speed refer to suspension movement, independent of road speed.
 3. Choose **Washboard** beside **Run** and play at 0.2×. In **Split**, watch how far the shock extends before the next ridge. Switch to **Ghost** to see how closely the bikes follow each other.
-4. Open **View details** to compare travel, wheel load and grip. **Diagnosis** lists the events of A and B separately. Select one or scrub the plots to inspect a particular frame. Step through the recording in 10 ms increments.
-5. Use **Setups** to save the active configuration in this browser. Save B before leaving comparison if you want to keep it. In single-bike mode, change a setting during a scenario to see the previous run as dashed lines.
+4. Open the full charts to compare travel, wheel load and grip. **Diagnosis** lists the events of A and B separately. Select one or scrub the plots to inspect a particular frame. Step through the recording in 10 ms increments.
+5. Use **Setups** to save the active configuration in this browser. Close the comparison with the setup you want to keep.
 
 ## Controls
 
-- **Ride** sets entry speed, throttle, brakes, lean target and surface. Speed changes as you ride. A coasting bike slows down through air drag. In **More ride settings**, hold the entry speed for a steady experiment without drag or adjust steering trim and bump height.
-- Under **Ride → Steering & stability**, tune the steering damper and frame stiffness. Manual bar torque removes the lean controller above walking speed. Positive torque turns the bars right. Double-click to zero the input. **Simulate loss of control** disables lift intervention and enables first-impact estimates.
-- **Setup** controls the spring, preload, progression and separate compression and rebound damping for each end. Compare static and rider sag, calibrate preload, and adjust fork air gap or rear linkage and shock stroke. Experiment with shim stiffness, seal friction, oil temperature and viscosity, gas pressure and end stops. Rear shock → Linkage also exposes the upper eye offset and front sprocket height.
-- **Tires** includes tire pressure, temperature and compound, plus drivetrain, rider position and drag area. **Geometry** adjusts dimensions, masses, ride height, steering and swingarm geometry.
-- Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**. **Cutaway** exposes suspension internals. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. The focus button near zoom cycles through the front tire, rear tire and whole bike.
+- **Ride** sets entry speed, throttle, brakes, lean target and surface. Speed changes as you ride. A coasting bike slows down through air drag.
+- **Bench** lists every group of settings with its main value. **Rider inputs** also holds the entry speed for a steady experiment without drag and adjusts steering trim. **Road surface** sets the bump height.
+- Under **Steering & stability**, tune the steering damper and frame stiffness. Manual bar torque removes the lean controller above walking speed. Positive torque turns the bars right. Double-click to zero the input. **Simulate loss of control** disables lift intervention and enables first-impact estimates.
+- **Front fork** and **Rear shock** control the spring, preload, progression and separate compression and rebound damping for each end. Compare static and rider sag, calibrate preload, and adjust fork air gap or rear linkage and shock stroke. Experiment with shim stiffness, seal friction, oil temperature and viscosity, gas pressure and end stops. **Linkage** also exposes the upper eye offset and front sprocket height.
+- The tire groups include pressure, temperature and compound. **Drivetrain** sets gear, power and engine braking. **Body position** sets rider position and drag area. **Chassis** and **Mass & balance** adjust dimensions, masses, ride height, steering and swingarm geometry.
+- Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**. **Cutaway** exposes suspension internals. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. **Contact** cycles through the front tire, rear tire and whole bike. **Dimensions** draws wheelbase, seat height, rake and trail on the bike.
 - In **Overlays**, green arrows show vertical load, orange shows longitudinal force and blue shows cornering force. Friction circles show how braking or drive shares grip with cornering. The rim marks the modeled limit.
-- Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub, then resume or choose **Live ride**. Editing a setup during a scenario repeats it. A and B share ride inputs and the same bike class, with independently adjustable setups.
+- Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub the chart, then resume or choose **Live ride**. A and B share ride inputs and the same bike class, with independently adjustable setups.
 
 ## Experiments
 
-Each run reports its outcome beside the scenario name, such as stopping distance, exit speed or time off the ground. Select it, or open **View details**, for the full table with A and B or the previous run side by side. A bike that is still moving when Emergency braking ends shows its remaining speed instead of a distance.
+Each run reports its outcome, such as stopping distance, exit speed or time off the ground. **All results** in the card and **Result** in the full charts show every figure, with A and B or the previous run side by side. The text in the card is built from these figures. A bike that is still moving when Emergency braking ends shows its remaining speed instead of a distance.
 
 Run 15 scenarios with any of seven bike classes. Choose Supersport, Naked sport, Enduro, Motocross, Adventure, Cruiser or Sport touring. The bump test uses the ride inputs and a minimum starting speed fallback when nearly stationary. The other scenarios use scripted inputs and starting speeds.
 
@@ -71,7 +80,7 @@ Run 15 scenarios with any of seven bike classes. Choose Supersport, Naked sport,
 - **Corner exit** shows rear slip and chain pull as the bike stands up. **Mid-corner bump** and **Track curbs** test contact at lean.
 - **Rock garden**, **Washboard** and **Motocross jump** show repeated impacts, wheel lift, free flight and landing.
 - **Wheelie** and **Stoppie** combine rider movement with drive or braking. Whether a wheel lifts depends on the setup and surface.
-- **Countersteering** and **Steering impulse** show turn initiation and steering vibration. View details → Chassis plots steering torque, frame twist, lean and pitch. The Dampers tab compares pressure, temperature and flow.
+- **Countersteering** and **Steering impulse** show turn initiation and steering vibration. **Chassis** in the full charts plots steering torque, frame twist, lean and pitch. The Dampers tab compares pressure, temperature and flow.
 - **Rear grip recovery** and **Front grip loss** explicitly enable loss of control. Their outcomes depend on the surface and setup.
 
 ## Model and limits
@@ -93,7 +102,7 @@ npm run test:workflow
 npm run test:chrome
 ```
 
-The Node tests cover mechanics, air drag, top speed, scenario results, thermal behavior, setup links and files, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The workflow test checks automatic repeats, undo, restored sessions, A and B diagnosis, links and files. It builds in a temporary folder and can run beside the other tests. To use a graphics card instead of software rendering, set `CHROMIUM_ARGS`, for example to `--enable-gpu --use-angle=vulkan`. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
+The Node tests cover mechanics, air drag, top speed, scenario results, thermal behavior, setup links and files, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The workflow test checks automatic repeats, undo, restored sessions, A and B diagnosis, links and files. It builds in a temporary folder and can run beside the other tests. Its parts also run separately, for example `node tests/workflow.mjs sharing`. The others are `editing`, `comparing` and `live`. To use a graphics card instead of software rendering, set `CHROMIUM_ARGS`, for example to `--enable-gpu --use-angle=vulkan`. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
 
 ## Cloudflare Pages
 
@@ -108,4 +117,4 @@ curl -fsSL https://apex-suspension-lab.pages.dev/ | cmp - dist/index.html
 
 ## Dependencies
 
-The rendered app uses Three.js, Lucide, Inter and Orbitron. Their notices are included in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in the standalone HTML.
+The rendered app uses Three.js, Lucide, Instrument Sans and Orbitron. Their notices are included in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in the standalone HTML.
