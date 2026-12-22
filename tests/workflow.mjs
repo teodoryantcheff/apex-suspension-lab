@@ -38,6 +38,8 @@ const slide = (page, name, value) =>
     },
     [name, value],
   )
+const go = (page, name) => click(page, `#screens [data-go="${name}"]`)
+const section = (page, name) => click(page, `#rail [data-section="${name}"]`)
 const idle = (page) =>
   page.waitForFunction(() => document.querySelector('#runScenario').getAttribute('aria-busy') === 'false')
 const run = async (page, id) => {
@@ -52,11 +54,12 @@ const edited = (page, value) =>
 
 async function editing() {
   const page = await open()
+  await go(page, 'bench')
   await run(page, 'wash')
   assert.ok(page.workers().length > 0, 'runs are calculated in a worker')
   await slide(page, 'scrub', 210)
   await page.waitForFunction(() => document.querySelector('#clock').textContent === '2.10 s')
-  await click(page, '#tabs button:nth-child(2)')
+  await section(page, 'fork')
   // A setting change repeats the scenario and stays at the same moment.
   const travel = await text(page, '#overlay')
   await slide(page, 'fb', 110)
@@ -64,7 +67,7 @@ async function editing() {
   await idle(page)
   await page.waitForFunction((old) => document.querySelector('#overlay').textContent !== old, travel)
   assert.equal(await text(page, '#clock'), '2.10 s')
-  assert.match(await text(page, '.teleTitle strong'), /Washboard/)
+  assert.equal(await page.inputValue('#scenario'), 'wash')
   // The outcome of the repeat is shown against the previous run.
   assert.match(await text(page, '#result'), /Front tire off the road [\d.]+ s/)
   await click(page, '#details')
@@ -78,7 +81,7 @@ async function editing() {
   await page.keyboard.press('Control+Shift+Z')
   assert.equal(await page.inputValue('#fb'), '110')
   // Inputs scripted by the scenario return to live riding.
-  await click(page, '#tabs button:first-child')
+  await section(page, 'inputs')
   await slide(page, 'gas', 20)
   await page.waitForFunction(() => document.querySelector('#clock').textContent === 'Live')
   assert.equal(await page.isVisible('#result'), false)
@@ -86,20 +89,29 @@ async function editing() {
   await click(page, '#reset')
   await page.waitForFunction(() => !document.querySelector('#toast').hidden)
   await click(page, '#toast button')
-  await click(page, '#tabs button:nth-child(2)')
+  await section(page, 'fork')
   assert.equal(await page.inputValue('#fb'), '110')
   // The session survives a reload.
   await page.reload()
   await page.waitForSelector('#overlay circle', { state: 'attached' })
-  await click(page, '#tabs button:nth-child(2)')
+  await go(page, 'bench')
+  await section(page, 'fork')
   assert.equal(await page.inputValue('#fb'), '110')
+  // A test after the reload is compared with the preset.
+  await click(page, '#parts [data-part="fork"]')
+  await page.selectOption('#scenario', 'trail')
+  await click(page, '#runScenario')
+  await page.waitForFunction(() => document.body.dataset.screen === 'result')
+  assert.match(await text(page, '#reportPanel'), /Before/)
   console.log('Edits repeat the scenario, undo and survive a reload')
 }
 
 async function comparing() {
   const page = await open()
+  await go(page, 'bench')
   await click(page, '#compare')
-  await click(page, '#tabs button:nth-child(2)')
+  await click(page, '[data-edit="1"]')
+  await section(page, 'fork')
   for (const [key, value] of [['fk', 4], ['fp', 0], ['fc', 5], ['fhi', 5]]) await slide(page, key, value)
   await run(page, 'panic')
   await click(page, '#moment')
@@ -124,9 +136,11 @@ async function comparing() {
   })
   assert.ok(clear)
   // Closing and restoring the comparison keeps B.
-  await click(page, '#compare')
+  await click(page, '#keepA')
   assert.equal(await page.isVisible('.comparison'), false)
   await click(page, '#toast button')
+  await go(page, 'bench')
+  await section(page, 'fork')
   assert.equal(await page.inputValue('#fk'), '4')
   await idle(page)
   console.log('Comparison diagnoses both setups')
@@ -158,7 +172,7 @@ async function live() {
 
 async function sharing() {
   const page = await open()
-  await click(page, '#tabs button:nth-child(2)')
+  await section(page, 'fork')
   await slide(page, 'fk', 23.5)
   await edited(page, '23.5')
   await page.selectOption('#scenario', 'trail')
@@ -175,12 +189,13 @@ async function sharing() {
   assert.equal(JSON.parse(await readFile(file, 'utf8')).setups[0].name, 'Firm')
 
   const other = await open(url + link.slice(link.indexOf('#')))
-  await click(other, '#tabs button:nth-child(2)')
+  await go(other, 'bench')
+  await section(other, 'fork')
   assert.equal(await other.inputValue('#fk'), '23.5')
   assert.equal(await other.inputValue('#scenario'), 'trail')
   assert.ok(!other.url().includes('#'))
   await click(other, '#undo')
-  assert.equal(await other.inputValue('#fk'), '19')
+  assert.equal(await other.inputValue('#fk'), '17')
   await click(other, '#library')
   await other.setInputFiles('#importFile', file)
   await other.waitForFunction(() => document.querySelector('#saved').textContent.includes('Firm'))
@@ -193,8 +208,11 @@ async function sharing() {
 
 try {
   // Separate pages do not share state. Two at a time keeps software WebGL usable.
-  await Promise.all([editing(), comparing()])
-  await Promise.all([live(), sharing()])
+  // Name one or more parts to run only those, for example: npm run test:workflow -- live
+  const parts = { editing, comparing, live, sharing }
+  const chosen = process.argv.slice(2).filter((name) => parts[name])
+  const queue = chosen.length ? chosen : Object.keys(parts)
+  while (queue.length) await Promise.all(queue.splice(0, 2).map((name) => parts[name]()))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

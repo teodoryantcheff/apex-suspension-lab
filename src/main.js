@@ -2,108 +2,94 @@ import './theme.css'
 import './style.css'
 import {
   createIcons,
-  Motorbike,
+  ArrowLeft,
+  Bookmark,
+  ChartLine,
   ChevronDown,
-  RotateCcw,
-  CircleHelp,
-  Box,
+  ChevronRight,
+  CircleQuestionMark,
+  Columns2,
+  Copy,
+  Focus,
   Layers,
-  Mouse,
-  Minus,
-  Plus,
   Maximize,
   Minimize,
-  SlidersHorizontal,
-  Settings2,
-  DraftingCompass,
-  Activity,
+  Minus,
   Pause,
   Play,
-  ArrowUpRight,
-  X,
-  Gauge,
-  CircleGauge,
-  Disc3,
-  Axis3d,
-  Columns2,
-  Bookmark,
-  Copy,
-  Flag,
-  UserRound,
+  Plus,
+  Redo2,
+  RotateCcw,
+  RotateCw,
+  Ruler,
   ScanLine,
   StepBack,
   StepForward,
-  Focus,
-  RotateCw,
-  GraduationCap,
   Sun,
   Undo2,
-  Redo2,
+  UserRound,
+  X,
 } from 'lucide'
-const icons = {
-  Motorbike,
-  ChevronDown,
-  RotateCcw,
-  CircleHelp,
-  Box,
-  Layers,
-  Mouse,
-  Minus,
-  Plus,
-  Maximize,
-  Minimize,
-  SlidersHorizontal,
-  Settings2,
-  DraftingCompass,
-  Activity,
-  Pause,
-  Play,
-  ArrowUpRight,
-  X,
-  Gauge,
-  CircleGauge,
-  Disc3,
-  Axis3d,
-  Columns2,
-  Bookmark,
-  Copy,
-  Flag,
-  UserRound,
-  ScanLine,
-  StepBack,
-  StepForward,
-  Focus,
-  RotateCw,
-  GraduationCap,
-  Sun,
-  Undo2,
-  Redo2,
-}
-import { preset, bikes, surfaces, clamp } from './physics.js'
+import { preset, bikes, surfaces } from './physics.js'
 import { createView } from './view.js'
-const $ = (s) => document.querySelector(s),
-  all = (s) => [...document.querySelectorAll(s)]
-const icon = (name) => '<i data-lucide="' + name + '"></i>'
-const refresh = () => createIcons({ icons })
 import { Player, affectsRun, plan, rideKeys } from './playback.js'
 import { compute } from './compute.js'
 import * as setups from './setup.js'
 import { results } from './results.js'
 import { scenarios } from './runs.js'
+import { sections, parts, partValue } from './parts.js'
 import { tuning } from './tuning.js'
 import { telemetry } from './telemetry.js'
-import './lab.css'
 import { demos, lift, peakIndex, visualPose } from './motion.js'
+import { moments } from './moments.js'
+import { diagram } from './overlay.js'
+import { gallery } from './gallery.js'
+import { report, versus, differences } from './report.js'
+import { timeline } from './timeline.js'
 import { catalog, experiment, showLesson } from './classroom.js'
 import { showGuide } from './guide.js'
+import { showLibrary } from './library.js'
 import { internals } from './internals.js'
+
+const icons = {
+  ArrowLeft,
+  Bookmark,
+  ChartLine,
+  ChevronDown,
+  ChevronRight,
+  CircleQuestionMark,
+  Columns2,
+  Copy,
+  Focus,
+  Layers,
+  Maximize,
+  Minimize,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  Redo2,
+  RotateCcw,
+  RotateCw,
+  Ruler,
+  ScanLine,
+  StepBack,
+  StepForward,
+  Sun,
+  Undo2,
+  UserRound,
+  X,
+}
+const $ = (s) => document.querySelector(s),
+  all = (s) => [...document.querySelectorAll(s)]
+const icon = (name) => '<i data-lucide="' + name + '"></i>'
+const refresh = () => createIcons({ icons })
 const $dialog = $('dialog')
 const options = { magnify: true, mode: 'studio', layout: 'single', rider: false, cutaway: false, road: false }
-let a = preset('Supersport'),
+let a = preset('Naked sport'),
   b = null,
   edit = 0,
   p = a,
-  tab = 0,
   dirty = true,
   last = 0,
   inspecting = '',
@@ -114,10 +100,11 @@ let player = new Player(a),
 $('#bike').innerHTML = Object.keys(bikes)
   .map((name) => '<option>' + name + '</option>')
   .join('')
+// The lettering on the bikes is painted once, so its font has to be ready.
 await document.fonts.load('900 24px Orbitron')
 const view = createView(
   $('#viewport'),
-  () => activate('#views', 0),
+  () => activate('#views', -1),
   () => {
     dirty = true
   },
@@ -125,17 +112,172 @@ const view = createView(
 function activate(id, index) {
   all(id + ' button').forEach((el, i) => el.classList.toggle('active', i === index))
 }
-function slider(key, label, max, unit, min = 0, step = 1, symbol = '') {
-  return `<div class="field"><div><label for="${key}">${symbol ? icon(symbol) : ''}${label}</label><output for="${key}"></output></div>
+
+// ---- Screens -------------------------------------------------------------
+// One canvas serves every screen that shows the motorcycle. Panels move around it.
+const pages = ['tests', 'lessons']
+const areas = { ride: 'ride', part: 'ride', tests: 'tests', result: 'tests', lessons: 'lessons', lesson: 'lessons', bench: 'bench', compare: 'bench' }
+let screen = '',
+  part = 'fork',
+  group = 0,
+  section = 'chassis',
+  benchShot = 'Side',
+  shot = '3D'
+const small = matchMedia('(max-width: 860px)')
+const hasCanvas = () => !pages.includes(screen)
+
+// What the panels cover, so the camera can frame the bike beside them.
+function insets() {
+  if (document.body.classList.contains('big')) return {}
+  if (small.matches) return { top: screen === 'part' || screen === 'result' ? 40 : 20 }
+  const strip = innerHeight < 800 ? 236 : 278
+  return {
+    ride: { top: 76, bottom: 150, left: 10, right: 70 },
+    part: { top: 40, bottom: 90, left: 120, right: 450 },
+    result: { top: 80, bottom: strip, left: innerWidth * 0.14, right: 410 },
+    lesson: { top: 80, bottom: 90, left: 30, right: 430 },
+    bench: { top: 60, bottom: 64 },
+    compare: { top: 90, bottom: 90 },
+  }[screen]
+}
+function frameCamera(glide) {
+  view.setInset(insets() ?? {})
+  view.setView(shot, glide)
+  dirty = true
+}
+function setCamera(name, glide = true) {
+  shot = name
+  inspecting = name.endsWith('tire') ? name : ''
+  if (screen === 'bench') benchShot = name
+  $('#inspect').setAttribute('aria-pressed', !!inspecting)
+  $('#inspect').title =
+    inspecting === 'Front tire' ? 'Inspect rear tire' : inspecting ? 'Return to 3D' : 'Inspect front tire'
+  activate('#views', ['3D', 'Side', 'Front', 'Rear'].indexOf(name))
+  frameCamera(glide)
+}
+window.addEventListener('resize', () => screen && hasCanvas() && frameCamera(false))
+
+function place(selector, host, first = false) {
+  const el = $(selector),
+    to = $(host)
+  if (el.parentElement === to) return
+  if (first) to.prepend(el)
+  else to.append(el)
+}
+function show(next) {
+  const from = screen
+  if (from === next) return
+  if (labSession && next !== 'lesson') exitLesson(false)
+  settle()
+  // Rides are live. What was tested last becomes the "before" of the next test.
+  if (['ride', 'part'].includes(next) && (player.course || request)) {
+    if (!b) adopt()
+    goLive()
+  }
+  screen = next
+  document.body.dataset.screen = next
+  for (const el of all('#screens button')) {
+    if (el.dataset.go === areas[next]) el.setAttribute('aria-current', 'page')
+    else el.removeAttribute('aria-current')
+  }
+  $('#layerMenu').hidden = $('#sceneMenu').hidden = true
+  place('.bike', next === 'tests' ? '#testsBike' : next === 'bench' ? '#railPick' : '#bikeSlot')
+  place('#testPick', next === 'part' ? '#testbar' : '#stripHead', true)
+  place('#runScenario', next === 'part' ? '#testbar' : '#stripHead')
+  place('#readouts', next === 'bench' ? '#setupPanel' : '#stage')
+  const sub = next === 'part' || next === 'result'
+  $('#back').hidden = $('#title').hidden = !sub
+  $('#back span').textContent = next === 'part' ? 'Whole bike' : 'All tests'
+  if (next === 'ride') section = 'inputs'
+  else if (next === 'bench' && from !== 'compare') section = lastSection
+  showComparison()
+  fields()
+  $('#title').textContent = next === 'part' ? parts[part].title : player.course ? scenarios[player.course][0] : ''
+  if (next === 'ride') setCamera('3D', !!from)
+  else if (next === 'part') setCamera(parts[part].shot)
+  else if (next === 'result') setCamera(demos[player.course]?.camera ?? '3D')
+  else if (next === 'bench') setCamera(benchShot, false)
+  else if (next === 'compare') setCamera('Side', false)
+  if (next === 'tests') drawGallery()
+  if (next === 'lessons') drawLessons()
+  window.scrollTo(0, 0)
+  dirty = true
+}
+for (const el of all('[data-go]')) el.onclick = () => show(el.dataset.go)
+$('#chooseTest').onclick = () => show('tests')
+$('#back').onclick = () => show(screen === 'part' ? 'ride' : 'tests')
+$('#allSettings').onclick = () => {
+  lastSection = parts[part].section
+  show('bench')
+}
+
+// ---- Settings ------------------------------------------------------------
+let lastSection = 'chassis'
+$('#rail').innerHTML =
+  '<div id="railPick"></div>' +
+  Object.entries(sections)
+    .map(([id, { area, title }], i, list) => {
+      const heading = area !== list[i - 1]?.[1].area ? `<h2>${area}</h2>` : ''
+      return `${heading}<button data-section="${id}">${title}<i></i></button>`
+    })
+    .join('')
+$('#rail').onclick = (e) => {
+  const id = e.target.closest('[data-section]')?.dataset.section
+  if (!id) return
+  settle()
+  section = lastSection = id
+  fields()
+}
+$('#parts').innerHTML = Object.entries(parts)
+  .map(([id, { title }]) => `<button data-part="${id}">${title}<i></i></button>`)
+  .join('')
+// Tabs between the groups of one part. They sit below the panel's title.
+const $groups = document.createElement('nav')
+$groups.id = 'groups'
+$groups.setAttribute('aria-label', 'Settings group')
+function openPart(id, tab = 0) {
+  settle()
+  part = id
+  group = tab
+  if (screen !== 'part') return show('part')
+  $('#title').textContent = parts[id].title
+  fields()
+  setCamera(parts[id].shot)
+}
+$('#parts').onclick = (e) => {
+  const id = e.target.closest('[data-part]')?.dataset.part
+  if (id) openPart(id)
+}
+function slider(key, label, min, max, unit, step = 1) {
+  return `<div class="field"><div><label for="${key}">${label}</label><output for="${key}"></output></div>
     <input type="range" id="${key}" min="${min}" max="${max}" step="${step}" value="${p[key]}" data-unit="${unit}"></div>`
 }
-function section(title, reset = false) {
-  return (
-    '<h3>' +
-    title +
-    (reset ? '<button title="Reset these controls" id="revert">' + icon('rotate-ccw') + '</button>' : '') +
-    '</h3>'
-  )
+const check = (id, label) =>
+  `<label class="check"><input id="${id}" type="checkbox" ${p[id] ? 'checked' : ''}>${label}</label>`
+const roadPicker = () =>
+  '<div class="surface"><label for="road">Road surface</label><div class="select"><select id="road">' +
+  surfaces.map(([name], i) => `<option value="${i}" ${i === p.road ? 'selected' : ''}>${name}</option>`).join('') +
+  `</select>${icon('chevron-down')}</div></div>`
+const inputs = () =>
+  slider('speed', 'Entry speed', 0, 250, 'km/h') +
+  slider('gas', 'Throttle', 0, 100, '%') +
+  slider('front', 'Front brake', 0, 100, '%') +
+  slider('rear', 'Rear brake', 0, 100, '%') +
+  slider('lean', 'Lean angle', -60, 60, '°')
+const rideForms = {
+  inputs: () =>
+    inputs() +
+    (screen === 'ride' ? roadPicker() : slider('steer', 'Steering trim', -8, 8, '°', 0.1)) +
+    (screen === 'ride' ? '' : check('hold', 'Hold entry speed')),
+  stability: () =>
+    slider('damper', 'Steering damper', 0, 15, 'N·m·s/rad', 0.5) +
+    slider('rigidity', 'Frame stiffness', 40, 180, '%') +
+    check('manual', 'Manual bar torque') +
+    slider('barTorque', 'Bar torque', -25, 25, 'N·m', 0.5) +
+    '<p>Manual turns off the balance aid. Lean target and steering trim apply only with assistance. Double-click torque to release.</p>' +
+    check('crashes', 'Simulate loss of control') +
+    '<p>On impact, reset the ride to try again. This is a simplified crash model.</p>',
+  road: () => roadPicker() + slider('bump', 'Bump height', 10, 120, 'mm'),
 }
 function updateSlider(el) {
   const t = ((el.value - el.min) / (el.max - el.min)) * 100
@@ -146,76 +288,45 @@ function updateSlider(el) {
     el.value + '<span>' + el.dataset.unit + '</span>'
 }
 function fields() {
-  p = edit ? b : a
+  p = edit && b ? b : a
   activate('#editSetup', edit)
+  labelSettings()
+  const inPart = screen === 'part'
   const host = $('#controls')
-  host.className = 'tab' + tab
   host.scrollTop = 0
-  if (tab > 0) {
-    tuning(host, p, tab, change)
+  const id = screen === 'ride' ? 'inputs' : section
+  host.className = inPart ? 'inPart' : 'in-' + id
+  if (inPart) {
+    const { tabs } = parts[part]
+    const [title, name] = tabs[group]
+    tuning(host, p, title, [name], change)
+    if (tabs.length < 2) return
+    $groups.innerHTML = tabs
+      .map(([title], i) => `<button aria-pressed="${i === group}">${title}</button>`)
+      .join('')
+    host.querySelector('h3').after($groups)
     return
   }
+  const { title, groups } = sections[id]
+  if (groups) return tuning(host, p, title, groups, change)
   host.innerHTML =
-    section('Rider inputs', true) +
-    slider('speed', 'Entry speed', 250, 'km/h', 0, 1, 'gauge') +
-    slider('gas', 'Throttle', 100, '%', 0, 1, 'circle-gauge') +
-    slider('front', 'Front brake', 100, '%', 0, 1, 'disc-3') +
-    slider('rear', 'Rear brake', 100, '%', 0, 1, 'disc-3') +
-    slider('lean', 'Lean angle', 60, '°', -60, 1, 'axis-3d') +
-    '<div class="ends"><span>Left</span><span>Upright</span><span>Right</span></div>' +
-    '<div class="surface"><label for="road">Road surface</label><div class="select"><div id="sample"></div><select id="road">' +
-    surfaces.map(([name], i) => '<option value="' + i + '">' + name + '</option>').join('') +
-    '</select>' +
-    icon('chevron-down') +
-    '</div></div>'
-  host.insertAdjacentHTML(
-    'beforeend',
-    `<details class="more"><summary>More ride settings</summary>
-  <label><input id="hold" type="checkbox" ${p.hold ? 'checked' : ''}>Hold entry speed</label>
-  ${slider('steer', 'Steering trim', 8, '°', -8, 0.1)}
-  ${slider('bump', 'Bump height', 120, 'mm', 10)}
-  <label><input id="asphalt" type="checkbox" ${options.road ? 'checked' : ''}>Textured road</label>
-  </details>
-  <details class="more"><summary>Steering & stability</summary>
-  <label><input id="manual" type="checkbox" ${p.manual ? 'checked' : ''}>Manual bar torque</label>
-  <p>Manual turns off the balance aid. Lean target and steering trim apply only with assistance. Double-click torque to release.</p>
-  ${slider('barTorque', 'Bar torque', 25, 'N·m', -25, 0.5)}
-  ${slider('damper', 'Steering damper', 15, 'N·m·s/rad', 0, 0.5)}
-  ${slider('rigidity', 'Frame stiffness', 180, '%', 40)}
-  <label><input id="crashes" type="checkbox" ${p.crashes ? 'checked' : ''}>Simulate loss of control</label>
-  <p>On impact, reset the ride to try again. This is a simplified crash model.</p>
-  </details>`,
-  )
-  const road = $('#road')
-  road.value = p.road
-  function swatch() {
-    $('#sample').style.backgroundColor = ['#434448', '#242d3b', '#918d83', '#966544', '#baa687'][p.road]
-  }
-  swatch()
-  road.onchange = () => {
-    p.road = +road.value
-    swatch()
-    change('road')
-  }
-  $('#hold').onchange = (e) => {
-    p.hold = e.target.checked
-    change('hold')
-  }
-  function steeringMode() {
-    $('#lean').disabled = $('#steer').disabled = p.manual
+    `<h3><span>${title}</span><button title="Reset these controls" id="revert">${icon('rotate-ccw')}<span>Preset</span></button></h3>` +
+    rideForms[id]()
+  const steeringMode = () => {
+    for (const el of [$('#lean'), $('#steer')]) if (el) el.disabled = p.manual
   }
   steeringMode()
-  for (const id of ['manual', 'crashes']) {
-    $('#' + id).onchange = (e) => {
-      p[id] = e.target.checked
-      steeringMode()
-      change(id)
+  if ($('#road'))
+    $('#road').onchange = (e) => {
+      p.road = +e.target.value
+      change('road')
     }
-  }
-  $('#asphalt').onchange = (e) => {
-    options.road = e.target.checked
-    dirty = true
-  }
+  for (const el of all('#controls input[type="checkbox"]'))
+    el.onchange = () => {
+      p[el.id] = el.checked
+      steeringMode()
+      change(el.id)
+    }
   for (const el of all('#controls input[type="range"]')) {
     updateSlider(el)
     el.oninput = () => {
@@ -230,29 +341,55 @@ function fields() {
   }
   $('#revert').onclick = () => {
     const initial = preset(p.name)
-    for (const key of rideKeys) {
+    const keys = all('#controls input, #controls select').map((el) => el.id)
+    for (const key of keys) {
       a[key] = initial[key]
       if (b) b[key] = initial[key]
     }
     fields()
-    goLive()
+    if (rideKeys.some((key) => keys.includes(key))) goLive()
     settle()
   }
   refresh()
 }
+$groups.onclick = (e) => {
+  const button = e.target.closest('button')
+  if (!button) return
+  settle()
+  group = [...$groups.children].indexOf(button)
+  fields()
+  $groups.children[group].focus({ preventScroll: true })
+}
+function labelSettings() {
+  for (const el of all('#rail [data-section]')) {
+    el.toggleAttribute('aria-current', el.dataset.section === section)
+    el.lastElementChild.textContent = sections[el.dataset.section].value(p)
+  }
+  for (const el of all('#parts [data-part]')) {
+    el.toggleAttribute('aria-current', screen === 'part' && el.dataset.part === part)
+    el.lastElementChild.textContent = partValue(el.dataset.part, p)
+  }
+}
+
+// ---- Runs ----------------------------------------------------------------
 // A run is calculated in the background. `request` is the one in progress and
 // `stale` marks a recording that no longer matches the edited settings.
-let archived = null,
-  request = null,
+let request = null,
   stale = false,
   runNote = ''
+// The setup that results are compared with, and its last recording.
+let baseline = { ...a },
+  baselineRun = null
+function adopt() {
+  baseline = { ...(player.settings[0] && player.course ? player.settings[0] : a) }
+}
 function setRequest(next) {
   request = next
-  $('#runScenario').setAttribute('aria-busy', !!next)
+  for (const el of all('#runScenario, #runAgain')) el.setAttribute('aria-busy', !!next)
+  if (screen === 'tests') drawGallery()
   dirty = true
 }
 function goLive(resume = true) {
-  if (player.course) archived = { id: player.course, track: player.tracks[0], settings: player.settings }
   setRequest(null)
   stale = false
   if (!rateChosen) player.rate = +($('#rate').value = '1')
@@ -264,14 +401,17 @@ function goLive(resume = true) {
 function change(key) {
   if (rideKeys.includes(key) && b) a[key] = b[key] = p[key]
   if (key === 'height') view.setSeat(p, edit)
-  if (['rake', 'offset', 'trail'].includes(key)) enableLayer('Rake & trail')
-  if (['bias', 'cg'].includes(key)) enableLayer('Weight & balance')
-  if (['tuck', 'shift', 'hang'].includes(key)) toggle('rider', true)
+  if (screen === 'bench') {
+    if (['rake', 'offset', 'trail', 'base', 'height'].includes(key)) enableLayer('Dimensions')
+    if (['bias', 'cg'].includes(key)) enableLayer('Weight & balance')
+    if (['tuck', 'shift', 'hang'].includes(key)) toggle('rider', true)
+  }
   const course = request?.course || player.course
   if (course && affectsRun(course, key)) stale = true
   else if (request && !player.course) {
     // The coming run scripts this input. Leave it to finish.
   } else if (player.review || player.a.crash || player.b?.crash || ['fr', 'rr', 'hold'].includes(key)) goLive()
+  labelSettings()
   dirty = true
   clearTimeout(settling)
   if (!dragging) settling = setTimeout(settle, 250)
@@ -283,6 +423,7 @@ let settling = 0,
   dragging = false
 function settle() {
   clearTimeout(settling)
+  if (!committed) return
   commit()
   if (stale) run(request?.course || player.course, request ? request.keep : true)
 }
@@ -357,10 +498,19 @@ function toast(text, undo = false) {
   toastTimer = setTimeout(() => (host.hidden = true), undo ? 8000 : 4000)
 }
 $('#toast button').onclick = () => timeTravel(past, future)
+const sideBySide = () => !!b && ['bench', 'compare'].includes(screen)
 function showComparison() {
-  options.layout = b ? $('#layout').value : 'single'
+  options.layout = sideBySide() ? $('#layout').value : 'single'
   $('#compare').setAttribute('aria-pressed', !!b)
+  $('#layout').hidden = !sideBySide()
   $('.comparison').hidden = !b
+  dirty = true
+}
+// A comparison that appears or ends moves the results to the matching screen.
+function followComparison() {
+  if (b && screen === 'result') show('compare')
+  else if (!b && screen === 'compare') show(player.course || request ? 'result' : 'bench')
+  else showComparison()
 }
 // Show replaced setups. Keep the scenario on screen when both are the same bikes.
 function applySetups(course) {
@@ -383,10 +533,11 @@ function timeTravel(from, to) {
   b = committed.b && { ...committed.b }
   edit = committed.edit
   $('#bike').value = a.name
-  showComparison()
+  if (a.name !== old.a.name) baseline = { ...a }
   const sameBikes = a.name === old.a.name && !b === !old.b
   applySetups(sameBikes ? course : '')
   if (!sameBikes && course && a.name === old.a.name) run(course)
+  followComparison()
   const [earlier, later] = from === past ? [committed, old] : [old, committed]
   showHistory((from === past ? 'Undid: ' : 'Redid: ') + summarize(earlier, later))
   $('#toast').hidden = true
@@ -397,7 +548,6 @@ $('#redo').onclick = () => timeTravel(future, past)
 function rebuild() {
   setRequest(null)
   stale = false
-  archived = null
   player = new Player(a, b)
   player.rate = +$('#rate').value
   fields()
@@ -409,25 +559,24 @@ function reset() {
   const before = committed
   const tuned = [before.a, before.b].some((p) => p && !matches(p, preset(p.name)))
   a = preset($('#bike').value)
+  baseline = { ...a }
   if (b) b = { ...a }
   edit = 0
   rebuild()
-  setCamera('3D')
+  if (hasCanvas()) frameCamera(false)
   const text = (before.a.name === a.name ? 'Reset to ' : 'Changed bike to ') + a.name
   if (commit(text) && tuned) toast(text + '. Your previous setup was replaced.', true)
+  if (screen === 'result') show('ride')
 }
 $('#bike').onchange = reset
 $('#reset').onclick = () => {
-  Object.keys(layers).forEach((key, i) => {
-    layers[key] = i === 0
-    menu.querySelectorAll('input')[i].checked = i === 0
-  })
+  applyLayers(['Suspension travel'])
   rateChosen = false
   $('#rate').value = '1'
-  $('#scenario').value = 'bump'
+  $('#scenario').value = 'trail'
   options.mode = $('#sceneMode').value = 'studio'
   options.magnify = true
-  options.road = false
+  options.road = $('#asphalt').checked = false
   toggle('rider', false)
   toggle('cutaway', false)
   reset()
@@ -435,6 +584,7 @@ $('#reset').onclick = () => {
 $('#scenario').innerHTML = Object.entries(scenarios)
   .map(([id, [label]]) => '<option value="' + id + '">' + label + '</option>')
   .join('')
+$('#scenario').value = 'trail'
 $('#scenario').onchange = () => {
   $('#scenario').title = scenarios[$('#scenario').value][3]
   if (committed) saveSession()
@@ -449,16 +599,29 @@ $('#rate').onchange = () => {
   if (!labSession) rateChosen = true
   player.rate = +$('#rate').value
 }
+// Without a comparison, a changed setup is also run as it was before.
+function planRun(course) {
+  const jobs = plan(a, b, course)
+  if (b || labSession || baseline.name !== a.name) return { jobs }
+  const changed = setups.changedKeys(baseline, a).some((key) => affectsRun(course, key))
+  if (!changed) return { jobs }
+  const [now, before] = plan(a, baseline, course)
+  const known =
+    baselineRun?.course === course &&
+    baselineRun.duration === before.duration &&
+    matches(baselineRun.settings, before.settings)
+  return { jobs: [now], before, known: known && baselineRun.track }
+}
 // With `keep`, repeat the scenario from the current position after an edit.
 async function run(course, keep = false) {
   if (!labSession) commit()
   clearTimeout(settling)
   const current = { course, keep }
   setRequest(current)
-  const jobs = plan(a, b, course)
+  const { jobs, before, known } = planRun(course)
   let tracks
   try {
-    tracks = await compute(jobs, () => request === current)
+    tracks = await compute(before && !known ? [...jobs, before] : jobs, () => request === current)
   } catch (error) {
     console.error(error)
     if (request !== current) return
@@ -472,12 +635,11 @@ async function run(course, keep = false) {
   stale = false
   const wasLive = !player.course
   const { position, paused, finished } = player
-  const before =
-    player.course === course ? player.settings : wasLive && archived?.id === course ? archived.settings : []
-  const changes = jobs.map(({ settings }, i) => before[i] && setups.describe(before[i], settings))
-  runNote = changes[edit] || changes.find(Boolean) || ''
+  const recorded = tracks.splice(jobs.length)
   player.load(jobs, tracks)
-  if (wasLive && archived?.id === course) player.previous = archived.track
+  player.previous = before ? known || recorded[0] : null
+  if (before) baselineRun = { ...before, track: player.previous }
+  runNote = before ? setups.describe(before.settings, jobs[0].settings) : ''
   dirty = true
   if (keep) {
     // After a finished replay, show the new run from the start.
@@ -488,27 +650,40 @@ async function run(course, keep = false) {
     return
   }
   const demo = demos[course]
-  if (demo && (wasLive || !inspecting)) setCamera(demo.camera)
   if (!rateChosen) $('#rate').value = String(demo?.rate ?? (course === 'bump' ? 0.2 : 1))
   player.rate = +$('#rate').value
+  if (['part', 'tests', 'ride'].includes(screen)) show(b ? 'compare' : 'result')
+  else if (demo && (wasLive || !inspecting)) setCamera(demo.camera)
+  if (screen === 'result') $('#title').textContent = scenarios[course][0]
 }
+$('#runScenario').onclick = () => run($('#scenario').value)
+$('#returnLive').onclick = () => (['result', 'compare'].includes(screen) ? show('ride') : goLive())
+$('#rebase').onclick = () => {
+  adopt()
+  player.previous = null
+  runNote = ''
+  dirty = true
+}
+
+// ---- Playback ------------------------------------------------------------
 $('#magnify').onclick = () => {
   options.magnify = !options.magnify
   dirty = true
 }
 $('#moment').onclick = () => {
   const demo = demos[player.course]
-  if (demo) seek(peakIndex(player.tracks[edit], demo))
+  if (demo) seek(peakIndex(player.tracks[edit] ?? player.tracks[0], demo))
 }
 function showMotion(s) {
   const demo = demos[player.course]
-  $('#motion').hidden = !demo || !!inspecting || options.cutaway
+  $('#motion').hidden = !demo || !!inspecting || options.cutaway || screen === 'part'
   if (!demo) return
+  $('#motion').classList.toggle('plain', !demo.steering && !demo.end)
   const mag = $('#magnify')
   mag.hidden = !demo.steering
   mag.setAttribute('aria-pressed', options.magnify)
   mag.textContent = options.magnify ? 'Steering ×10' : 'Steering ×1'
-  const track = player.tracks[edit]
+  const track = player.tracks[edit] ?? player.tracks[0]
   const grounded = demo.end && !lift(track[peakIndex(track, demo)], demo.end)
   const angle = (s.steer * 180) / Math.PI
   $('#motionValue').textContent =
@@ -523,10 +698,8 @@ function showMotion(s) {
             ? ' load ' + Math.round(s[demo.end].normal) + ' N'
             : ' lift ' + Math.round(lift(s, demo.end)) + ' mm')
         : 'Fork ' + Math.round(s.f.travel) + ' mm')
-  $('#moment').textContent = (grounded ? 'No lift · Min load' : demo.title) + ' ↦'
+  $('#moment').textContent = grounded ? 'No lift, lowest load' : demo.title
 }
-$('#runScenario').onclick = () => run($('#scenario').value)
-$('#returnLive').onclick = () => goLive()
 function seek(i) {
   player.seek(i)
   dirty = true
@@ -547,26 +720,28 @@ $('#pause').onclick = () => {
   else player.paused = true
   dirty = true
 }
-function setCamera(name) {
-  inspecting = name.endsWith('tire') ? name : ''
-  $('#inspect').setAttribute('aria-pressed', !!inspecting)
-  $('#inspect').title =
-    inspecting === 'Front tire' ? 'Inspect rear tire' : inspecting ? 'Return to 3D' : 'Inspect front tire'
-  view.setView(name)
-  activate('#views', ['3D', 'Side', 'Front', 'Rear'].indexOf(name))
-  dirty = true
+let jumps = [],
+  jumpKey = []
+function showJumps() {
+  const track = player.course && !labSession ? (player.tracks[edit] ?? player.tracks[0]) : null
+  if (jumpKey[0] === track && jumpKey[1] === screen) return jumps
+  jumpKey = [track, screen]
+  jumps = track ? moments(player.course, track, player.settings[0]) : []
+  $('#jump').innerHTML = jumps
+    .map(({ title, index }) => `<button data-index="${index}">${title}</button>`)
+    .join('')
+  $('#jump').hidden = !jumps.length
+  return jumps
 }
+$('#jump').onclick = (e) => {
+  const index = e.target.closest('button')?.dataset.index
+  if (index) seek(+index)
+}
+
+// ---- View controls -------------------------------------------------------
 $('#inspect').onclick = () =>
   setCamera(inspecting === 'Front tire' ? 'Rear tire' : inspecting ? '3D' : 'Front tire')
 all('#views button').forEach((el) => (el.onclick = () => setCamera(el.textContent.trim())))
-all('#tabs button').forEach(
-  (el, i) =>
-    (el.onclick = () => {
-      tab = i
-      activate('#tabs', tab)
-      fields()
-    }),
-)
 function toggle(name, value) {
   options[name] = value
   $(name === 'rider' ? '#riderView' : '#cutaway').setAttribute('aria-pressed', value)
@@ -574,53 +749,6 @@ function toggle(name, value) {
 }
 $('#riderView').onclick = () => toggle('rider', !options.rider)
 $('#cutaway').onclick = () => toggle('cutaway', !options.cutaway)
-$('#compare').onclick = () => {
-  settle()
-  const lost = b && !matches(a, b)
-  b = b ? null : { ...a }
-  edit = b ? 1 : 0
-  showComparison()
-  view.rebuildB()
-  fields()
-  if (player.course) {
-    // B starts as a copy of A, so both sides can share the recording.
-    player.tracks = player.tracks.slice(0, 1)
-    player.settings = player.settings.slice(0, 1)
-    if (b) {
-      player.tracks.push(player.tracks[0])
-      player.settings.push(player.settings[0])
-    }
-    if (request) run(request.course, request.keep)
-    dirty = true
-  } else {
-    const pending = request
-    goLive(false)
-    if (pending) run(pending.course)
-  }
-  commit()
-  if (lost) toast('Comparison closed. Setup B was removed.', true)
-}
-$('#layout').onchange = (e) => {
-  options.layout = e.target.value
-  dirty = true
-}
-all('#editSetup button').forEach(
-  (el, i) =>
-    (el.onclick = () => {
-      settle()
-      edit = i
-      fields()
-      commit()
-      dirty = true
-    }),
-)
-$('#copy').onclick = () => {
-  settle()
-  if (edit) a = { ...b }
-  else b = { ...a }
-  commit(edit ? 'Copied B to A' : 'Copied A to B')
-  applySetups(request?.course || player.course)
-}
 $('#minus').onclick = () => {
   view.zoom(1.16)
   dirty = true
@@ -631,14 +759,16 @@ $('#plus').onclick = () => {
 }
 $('#expand').onclick = () => {
   const big = document.body.classList.toggle('big')
-  $('#expand').innerHTML = icon(big ? 'minimize' : 'maximize')
+  $('#expand').innerHTML = icon(big ? 'minimize' : 'maximize') + '<span>Expand</span>'
   $('#expand').title = big ? 'Exit expanded view' : 'Expand view'
   refresh()
+  frameCamera(false)
 }
 const layers = {
   'Suspension travel': true,
   'Tire contact patches': false,
   'Friction circles': false,
+  Dimensions: false,
   'Weight & balance': false,
   'Rake & trail': false,
   'Lean angle': false,
@@ -646,25 +776,69 @@ const layers = {
   'Path & heading': false,
 }
 const menu = $('#layerMenu')
+function applyLayers(enabled) {
+  Object.keys(layers).forEach((key, i) => {
+    layers[key] = enabled.includes(key)
+    menu.querySelectorAll('input')[i].checked = layers[key]
+  })
+  $('#dimensions').setAttribute('aria-pressed', layers.Dimensions)
+  dirty = true
+}
+const activeLayers = () => Object.keys(layers).filter((key) => layers[key])
 function enableLayer(name) {
-  menu.querySelectorAll('input')[Object.keys(layers).indexOf(name)].checked = true
-  layers[name] = true
+  if (!layers[name]) applyLayers([...activeLayers(), name])
 }
 Object.keys(layers).forEach((name) => {
   const label = document.createElement('label')
   label.innerHTML = '<input type="checkbox" ' + (layers[name] ? 'checked' : '') + '>' + name
   label.firstChild.onchange = (e) => {
     layers[name] = e.target.checked
-    dirty = true
+    applyLayers(activeLayers())
   }
   menu.append(label)
 })
-$('#layers').onclick = () => {
-  menu.hidden = !menu.hidden
+$('#dimensions').onclick = () => {
+  layers.Dimensions = !layers.Dimensions
+  applyLayers(activeLayers())
+}
+// Each screen adds what it needs without changing the chosen overlays.
+function shownLayers() {
+  const shown = { ...layers }
+  if (!['bench', 'lesson'].includes(screen)) shown['Suspension travel'] = false
+  if (screen === 'part' && parts[part].layer) shown[parts[part].layer] = true
+  if (shown.Dimensions) shown['Rake & trail'] = false
+  return shown
+}
+const popups = [
+  ['#layers', '#layerMenu'],
+  ['#scene', '#sceneMenu'],
+]
+for (const [button, popup] of popups)
+  $(button).onclick = () => {
+    for (const [other, box] of popups) {
+      $(box).hidden = box !== popup || !$(box).hidden
+      $(other).setAttribute('aria-expanded', !$(box).hidden)
+    }
+  }
+function closePopups() {
+  const open = popups.some(([, popup]) => !$(popup).hidden)
+  for (const [button, popup] of popups) {
+    $(popup).hidden = true
+    $(button).setAttribute('aria-expanded', false)
+  }
+  return open
 }
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('#layerMenu,#layers')) menu.hidden = true
+  if (!e.target.closest('.popup, #layers, #scene')) closePopups()
 })
+$('#sceneMode').onchange = (e) => {
+  options.mode = e.target.value
+  dirty = true
+}
+$('#asphalt').onchange = (e) => {
+  options.road = e.target.checked
+  dirty = true
+}
 document.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase()
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
@@ -674,28 +848,163 @@ document.addEventListener('keydown', (e) => {
     else timeTravel(past, future)
   }
   if (e.key === 'Escape') {
-    if ($('dialog').open) return
-    if (!menu.hidden) menu.hidden = true
-    else if (document.body.classList.contains('big')) $('#expand').click()
+    if ($dialog.open || closePopups()) return
+    if (document.body.classList.contains('big')) $('#expand').click()
     else if (labSession) exitLesson()
+    else if (screen === 'part') show('ride')
   }
 })
-$('#gauges').innerHTML = ['Front', 'Rear']
-  .map(
-    (name) => `<div><svg viewBox="0 0 70 42">
- <path d="M5 36a30 30 0 0 1 60 0" pathLength="100"/>
- <path d="M5 36a30 30 0 0 1 60 0" pathLength="100" class="meter"/>
- <text x="35" y="35" text-anchor="middle"></text></svg>${name}</div>`,
-  )
-  .join('')
-const meters = all('.meter'),
-  gaugeText = all('#gauges text')
-// Summarize the run beside its name. A comparison shows both setups.
+
+// ---- Comparison ----------------------------------------------------------
+// B is what is on the bike now. A is the setup it is compared with.
+function openComparison() {
+  settle()
+  if (b) return show('compare')
+  const before = player.course && player.previous && baseline.name === a.name ? { ...baseline } : null
+  const course = request?.course || player.course
+  b = { ...a }
+  edit = 1
+  if (before) a = before
+  // Both sides ride with the same inputs.
+  const shared = rideKeys.some((key) => a[key] !== b[key] && affectsRun(course || 'bump', key))
+  for (const key of rideKeys) a[key] = b[key]
+  if (player.course) {
+    player.tracks = [before ? player.previous : player.tracks[0], player.tracks[0]]
+    player.settings = [{ ...a }, { ...b }]
+    player.previous = null
+  } else goLive(false)
+  view.build(a)
+  commit()
+  show('compare')
+  if (course && (shared || request)) run(course, true)
+}
+function closeComparison(side) {
+  settle()
+  const lost = !matches(a, b)
+  const [kept, other] = side ? [b, a] : [a, b]
+  if (player.course) {
+    const [ta, tb] = player.tracks
+    player.tracks = [side ? tb : ta]
+    player.settings = [{ ...kept }]
+    player.previous = lost ? (side ? ta : tb) : null
+  }
+  a = { ...kept }
+  baseline = { ...other }
+  b = null
+  edit = 0
+  view.build(a)
+  if (!player.course) goLive(false)
+  commit()
+  if (request) run(request.course, request.keep)
+  followComparison()
+  fields()
+  if (lost) toast(`Comparison closed. Setup ${side ? 'A' : 'B'} was removed.`, true)
+}
+$('#compare').onclick = openComparison
+$('#keepA').onclick = () => closeComparison(0)
+$('#keepB').onclick = () => closeComparison(1)
+$('#layout').onchange = () => showComparison()
+function editSide(i) {
+  settle()
+  edit = i
+  fields()
+  commit()
+  dirty = true
+}
+all('#editSetup button').forEach((el, i) => (el.onclick = () => editSide(i)))
+for (const el of all('[data-edit]'))
+  el.onclick = () => {
+    editSide(+el.dataset.edit)
+    show('bench')
+  }
+function copySide(from) {
+  settle()
+  if (from) a = { ...b }
+  else b = { ...a }
+  commit(from ? 'Copied B to A' : 'Copied A to B')
+  applySetups(request?.course || player.course)
+}
+$('#copy').onclick = () => copySide(edit)
+$('#copyBack').onclick = () => copySide(1)
+$('#saveB').onclick = () => {
+  editSide(1)
+  $('#library').click()
+}
+
+// ---- Results -------------------------------------------------------------
+const chart = timeline($('#chart'), { onSeek: seek })
+const edits = {
+  onEdit(key, value, done) {
+    dragging = !done
+    p = edit && b ? b : a
+    p[key] = value
+    if (key === 'rake' || key === 'offset' || key === 'fr')
+      p.trail = (p.fr * Math.sin((p.rake * Math.PI) / 180) - p.offset) / Math.cos((p.rake * Math.PI) / 180)
+    if (key === 'trail')
+      p.offset = p.fr * Math.sin((p.rake * Math.PI) / 180) - value * Math.cos((p.rake * Math.PI) / 180)
+    change(key)
+    if (done) settle()
+  },
+  onAgain: () => run(player.course),
+  onCompare: openComparison,
+  onMore: () => show('part'),
+  onDetails: () => $('#details').click(),
+}
+const card = report($('#reportPanel'), edits)
+const table = versus($('#versusPanel'), edits)
+const nameOf = (setup) => (matches({ ...setup, ...pick(preset(setup.name)) }, preset(setup.name)) ? 'Preset' : 'Changed setup')
+const pick = (from) => Object.fromEntries(rideKeys.map((key) => [key, from[key]]))
+function showResults() {
+  const { course, tracks, previous } = player
+  if (screen === 'result' && course)
+    card.update({
+      course,
+      track: tracks[0],
+      previous,
+      from: previous ? baseline : null,
+      to: a,
+      stale,
+      busy: !!request,
+      canCompare: true,
+    })
+  if (screen === 'compare') {
+    differences($('#differences'), { a, b })
+    table.update({
+      course,
+      track: tracks[1],
+      previous: tracks[0],
+      from: a,
+      to: b,
+      stale,
+      busy: !!request,
+      canCompare: false,
+    })
+  }
+}
+let chartTime = 0
+function showTimeline() {
+  if (!['result', 'bench', 'compare'].includes(screen)) return
+  const live = !player.course
+  // The live trace grows on every frame. Redraw it a few times a second.
+  const now = performance.now()
+  if (live && !player.paused && now - chartTime < 200) return
+  chartTime = now
+  const pair = b ? [player.tracks[1], player.tracks[0]] : [player.tracks[0], player.previous]
+  chart.update({
+    tracks: (live ? pair.map((track) => track?.slice()) : pair).filter(Boolean),
+    labels: b ? ['B', 'A'] : ['now', 'before'],
+    position: player.position,
+    moments: showJumps(),
+    stale,
+  })
+}
+// Summarize the run beside its name in Bench. A comparison shows both setups.
 let summarized = []
 function showResult() {
   const el = $('#result')
-  const shown = !!player.course && !labSession
+  const shown = !!player.course && !labSession && screen === 'bench'
   el.hidden = !shown
+  $('#rebase').hidden = !player.previous || !!labSession || !['bench', 'result'].includes(screen)
   if (!shown) return
   el.classList.toggle('stale', stale)
   const reference = player.tracks[1] ?? player.previous
@@ -710,41 +1019,62 @@ function showResult() {
   el.innerHTML = `<span>${label}</span> <b>${text}</b>`
 }
 $('#result').onclick = () => $('#details').click()
-function stats(sim) {
-  showResult()
-  const { f, r } = sim
-  const front = f.normal + r.normal > 0 ? Math.round((100 * f.normal) / (f.normal + r.normal)) : 0
-  $('#fw').textContent = front + '%'
-  $('#rw').textContent = (f.normal + r.normal > 0 ? 100 - front : 0) + '%'
-  $('#frontBar').style.width = front + '%'
-  $('#live-height').textContent = Math.round(sim.height)
-  $('#live-rake').textContent = sim.rake.toFixed(1)
-  $('#live-trail').textContent = Math.round(sim.trail)
-  ;[f, r].forEach((w, i) => {
-    const pct = w.normal < 1 ? 0 : Math.max(0, Math.round((1 - w.use) * 100))
-    meters[i].style.strokeDasharray = pct + ' 100'
-    gaugeText[i].textContent = w.normal < 1 ? 'Lift' : w.use > 1 ? 'Slip' : pct + '%'
-    gaugeText[i].style.fill = w.use > 1 ? '#de3214' : 'currentColor'
+
+// ---- Readouts ------------------------------------------------------------
+const rideStats = [
+  (s) => {
+    const total = s.f.normal + s.r.normal
+    const front = total ? Math.round((100 * s.f.normal) / total) : 0
+    return ['Load front / rear', total ? `${front} / ${100 - front}` : '0 / 0', '%']
+  },
+  (s) => ['Grip reserve', [s.f, s.r].map(gripText).join(' / '), '%'],
+  (s) => ['Ride height', Math.round(s.height), 'mm'],
+]
+const gripText = (w) => (w.normal < 1 ? 'Lift' : w.use > 1 ? 'Slip' : Math.round((1 - w.use) * 100))
+const sideStats = [
+  (s) => ['Front travel', Math.round(s.f.travel), 'mm'],
+  (s) => ['Rake', s.rake.toFixed(1), '°'],
+  (s) => ['Trail', Math.round(s.trail), 'mm'],
+]
+// Rewrite only text that changed, to keep selections and layout calm.
+function writeStats(host, list, s) {
+  if (host.children.length !== list.length)
+    host.innerHTML = list.map(() => '<div><dt></dt><dd><b></b><small></small></dd></div>').join('')
+  list.forEach((read, i) => {
+    const row = host.children[i]
+    const targets = [row.querySelector('dt'), row.querySelector('b'), row.querySelector('small')]
+    read(s).forEach((value, j) => {
+      if (targets[j].textContent !== String(value)) targets[j].textContent = value
+    })
   })
-  const { paused, finished, position, last, course } = player
-  if (updateLesson) updateLesson(position)
-  if (tab === 0 && !labSession) {
-    const show = (!!course || player.review) && !stale
-    const host = $('#controls')
-    if (show || host.classList.contains('playback')) {
-      host.classList.toggle('playback', show)
-      host.querySelector('h3').firstChild.nodeValue = show ? 'Recorded inputs' : 'Rider inputs'
-      for (const key of ['manual', 'crashes']) {
-        $('#' + key).checked = !!(show ? sim.p[key] : p[key])
-      }
-      $('#lean').disabled = $('#steer').disabled = $('#manual').checked
-      for (const key of ['speed', 'lean', 'front', 'rear', 'gas', 'steer', 'barTorque']) {
-        const el = $('#' + key)
-        el.value = show ? sim.p[key] : p[key]
-        updateSlider(el)
-      }
-    }
+}
+const setText = (selector, value) => {
+  const el = $(selector)
+  if (el.textContent !== value) el.textContent = value
+}
+function showReadouts(s) {
+  setText('#speedNow', String(Math.round(s.speed * 3.6)))
+  if (screen === 'result') {
+    const does = [
+      Math.abs(s.lean) >= 1 && `${Math.round(Math.abs(s.lean))}° lean`,
+      s.p.front >= 1 && `${Math.round(s.p.front)}% front brake`,
+      s.p.rear >= 1 && `${Math.round(s.p.rear)}% rear brake`,
+      s.p.gas >= 1 && `${Math.round(s.p.gas)}% throttle`,
+    ].filter(Boolean)
+    setText('#inputsNow', does.slice(0, 2).join(', ') || 'Coasting')
   }
+  if (screen === 'compare') {
+    all('#sides .side').forEach((el, i) => {
+      const [setup, frame] = i ? [b, player.b] : [a, player.a]
+      if (!setup || !frame) return
+      if (!el.firstChild) el.innerHTML = `<p><b>${'AB'[i]}</b><span></span></p><dl></dl>`
+      el.querySelector('span').textContent = nameOf(setup)
+      writeStats(el.lastElementChild, sideStats, frame)
+    })
+  } else writeStats($('#readouts'), screen === 'part' ? parts[part].stats : rideStats, s)
+}
+function showTransport() {
+  const { paused, finished, position, last, course } = player
   const pause = $('#pause')
   const symbol = finished ? 'rotate-cw' : paused ? 'play' : 'pause'
   if (pause.dataset.symbol !== symbol) {
@@ -757,17 +1087,41 @@ function stats(sim) {
   scrub.max = last
   scrub.value = position
   scrub.style.setProperty('--to', (last ? position / last : 0) * 100 + '%')
-  $('#clock').textContent =
+  setText(
+    '#clock',
     course || player.review
       ? ((position - last * (course ? 0 : 1)) * 0.01).toFixed(2) + ' s'
       : paused
         ? 'Paused'
-        : 'Live'
-  $('#returnLive').hidden = !course && !player.review
-  $('.live').classList.toggle('paused', paused)
-  $('.teleTitle strong').textContent =
-    (b ? (edit ? 'B · ' : 'A · ') : '') + (course ? scenarios[course][0] : 'Live telemetry')
-  $('#speedNow').textContent = Math.round(sim.speed * 3.6) + ' km/h'
+        : 'Live',
+  )
+  $('#returnLive').hidden = !!labSession || (!course && !player.review)
+}
+// During a replay the sliders follow the recorded rider.
+function showRecordedInputs(s) {
+  const host = $('#controls')
+  if (!['inputs', 'stability'].includes(section) || labSession || screen === 'part') return
+  const show = (!!player.course || player.review) && !stale
+  if (!show && !host.classList.contains('playback')) return
+  host.classList.toggle('playback', show)
+  host.querySelector('h3 span').textContent = show && section === 'inputs' ? 'Recorded inputs' : sections[section].title
+  for (const key of ['manual', 'crashes']) if ($('#' + key)) $('#' + key).checked = !!(show ? s.p[key] : p[key])
+  for (const key of ['speed', 'lean', 'front', 'rear', 'gas', 'steer', 'barTorque']) {
+    const el = $('#' + key)
+    if (!el) continue
+    if (['lean', 'steer'].includes(key)) el.disabled = !!(show ? s.p.manual : p.manual)
+    el.value = show ? s.p[key] : p[key]
+    updateSlider(el)
+  }
+}
+function stats(s) {
+  showResult()
+  showReadouts(s)
+  showTransport()
+  showRecordedInputs(s)
+  showResults()
+  showTimeline()
+  if (updateLesson) updateLesson(player.position)
   if (analysis && $dialog.open)
     telemetry($('#content'), {
       a: player.a,
@@ -775,287 +1129,91 @@ function stats(sim) {
       frames: player.tracks[0],
       other: player.tracks[1],
       previous: player.previous,
-      index: position,
+      index: player.position,
       seek,
       rerun: () => {
         if (labSession) {
           player.seek(0)
           player.play()
           dirty = true
-        } else run(course || $('#scenario').value)
+        } else run(player.course || $('#scenario').value)
       },
-      course,
-      finished,
+      course: player.course,
+      finished: player.finished,
       change: runNote,
       reference: labSession ? 'Other setup' : 'Previous',
       busy: !!request,
     })
 }
-let previousOverlay = '',
-  headingY = 87
-// Place the travel headings below the motion controls when they would collide.
-function placeHeading(center, width) {
-  const motion = $('#motion')
-  const inset = $('#stage').getBoundingClientRect().left - $('#viewport').getBoundingClientRect().left
-  headingY = !motion.hidden && inset + motion.offsetWidth + 8 > center - width / 2 ? 131 : 87
+
+// ---- Drawing -------------------------------------------------------------
+$('#callouts').innerHTML = Object.entries(parts)
+  .filter(([, { anchor }]) => anchor)
+  .map(([id, { title }]) => `<button data-part="${id}"><b>${title}</b><span></span></button>`)
+  .join('')
+$('#callouts').onclick = (e) => {
+  const id = e.target.closest('[data-part]')?.dataset.part
+  if (id) openPart(id)
 }
-function diagram({ points, patches, project, W, H, inspect }, sim, side = '') {
-  const p = sim.p
+// Place the part labels around the bike. Returns their leader lines.
+function callouts({ points, project, W, H }, s) {
+  const host = $('#callouts')
+  host.hidden = screen !== 'ride' || small.matches || !!sim.crash
+  if (host.hidden) return ''
+  const area = insets()
+  const middle = (project(points.front)[0] + project(points.rear)[0]) / 2
+  const forward = project(points.front)[0] >= project(points.rear)[0] ? 1 : -1
+  const columns = { '-1': [], 1: [] }
+  for (const el of host.children) {
+    const { anchor, side, rise, note } = parts[el.dataset.part]
+    let point = points[anchor]
+    // Point at the tread rather than the axle.
+    if (anchor === 'front' || anchor === 'rear') {
+      point = point.clone()
+      point.x += side * 240
+      point.y -= 190
+    }
+    const [x, y] = project(point)
+    const text = note(s)
+    if (el.lastChild.textContent !== text) el.lastChild.textContent = text
+    const toward = side * forward
+    const edge = middle + toward * Math.max(W * 0.2, 300)
+    columns[toward].push({
+      el,
+      x,
+      y,
+      toward,
+      tx: toward > 0 ? Math.max(x + 90, edge) : Math.min(x - 90, edge),
+      ty: y - rise * H,
+    })
+  }
   let svg = ''
-  const line = (a, b, color = '#656971', dash = '') =>
-    (svg +=
-      '<path d="M' +
-      a +
-      ' L' +
-      b +
-      '" fill="none" stroke="' +
-      color +
-      '" stroke-width="1.5" stroke-dasharray="' +
-      dash +
-      '"/>')
-  const dot = (a) =>
-    (svg +=
-      '<circle cx="' +
-      a[0] +
-      '" cy="' +
-      a[1] +
-      '" r="9" fill="#ff580e" opacity=".3"/><circle cx="' +
-      a[0] +
-      '" cy="' +
-      a[1] +
-      '" r="5" fill="#fa500c" stroke="white" stroke-width="2"/>')
-  const mini = (x, y, text) => {
-    const w = 14 + text.length * 6.8
-    svg +=
-      '<rect x="' +
-      (x - w / 2) +
-      '" y="' +
-      (y - 12) +
-      '" rx="6" width="' +
-      w +
-      '" height="24" fill="#191b20"/><text x="' +
-      x +
-      '" y="' +
-      (y + 4) +
-      '" fill="white" font-size="12" font-weight="550" text-anchor="middle">' +
-      text +
-      '</text>'
-  }
-  const { shock, fork, cg, seat } = points
-  const forward = project(fork)[0] > project(shock)[0] ? 1 : -1
-  if (layers['Suspension travel'] && !inspect && (!side || W > 540)) {
-    for (const [pt, dir, name, w] of [
-      [shock, -forward, 'Rear shock', sim.r],
-      [fork, forward, 'Front fork', sim.f],
-    ]) {
-      const [x, y] = project(pt)
-      const compact = W < 690,
-        width = compact ? 85 : 106,
-        h = compact ? 45 : 58
-      const cx = clamp(x + dir * W * 0.247, width / 2 + W * 0.04, W * 0.96 - width / 2)
-      const belowDemo =
-        demos[sim.course] && !options.cutaway && side !== 'B' && cx - width / 2 < (compact ? 320 : 395)
-      const cy = clamp(
-        y - H * (compact ? 0.24 : 0.144),
-        belowDemo ? (compact ? 133 : 156) : compact ? 99 : 121,
-        H - h - 52,
-      )
-      const edge = cx - dir * width * 0.5,
-        elbow = x + dir * Math.min(Math.abs(edge - x) * 0.78, Math.abs(y - cy) * 1.25)
-      svg += `<path d="M${x},${y} L${elbow},${cy} H${edge}" stroke="#777b83" stroke-width="1.2" fill="none"/>`
-      dot([x, y])
-      svg += `<g transform="translate(${cx - width / 2} ${cy - h / 2})">
-        <rect y="2" width="${width}" height="${h}" rx="10" fill="#282d35" opacity=".06"/>
-        <rect width="${width}" height="${h}" rx="10" fill="white" fill-opacity=".97" stroke="#dedfe2"/>
-        <text x="${compact ? 10 : 14}" y="${compact ? 17 : 21}" fill="#60646c" font-size="${compact ? 11 : 12}" font-weight="530">${name}</text>
-        <text x="${compact ? 10 : 14}" y="${compact ? 36 : 45}" fill="#191b1f" font-size="${compact ? 16 : 21}" font-weight="650">${Math.round(w.travel)}<tspan font-size="12" font-weight="500" fill="#676a73"> mm</tspan></text></g>`
+  for (const list of Object.values(columns)) {
+    list.sort((l, r) => l.ty - r.ty)
+    let floor = area.top + 34
+    for (const label of list) {
+      const { el, x, y, toward } = label
+      const width = el.offsetWidth || 120
+      const ty = Math.max(floor, Math.min(label.ty, H - area.bottom - 60))
+      floor = ty + 58
+      // Keep clear of the speed readout and the view controls.
+      const lo = (ty < 235 ? 230 : 24) + width,
+        hi = W - 100 - width
+      const tx = toward > 0 ? Math.min(label.tx, hi) : Math.max(label.tx, lo)
+      svg += `<path d="M${x} ${y}L${tx} ${ty}" stroke="#fff" stroke-opacity=".5"/><circle cx="${x}" cy="${y}" r="10" fill="#fff" fill-opacity=".18"/><circle cx="${x}" cy="${y}" r="4.5" fill="#fff"/>`
+      el.style.transform = `translate(${toward > 0 ? tx + 10 : tx - 10 - width}px, ${ty - 22}px)`
+      el.classList.toggle('left', toward < 0)
     }
   }
-  if (layers['Tire contact patches'] || inspect) {
-    patches.forEach((v, i) => {
-      const w = i ? sim.r : sim.f,
-        [x, y] = project(v)
-      const length = Math.sqrt(Math.max(w.deflection, 0) * (i ? p.rr : p.fr) * 2)
-      const outline = Array.from({ length: 41 }, (_, j) => {
-        const t = (Math.PI * j) / 20,
-          q = v.clone()
-        q.x += length * Math.cos(t)
-        q.z += w.width * Math.sin(t)
-        return project(q)
-      })
-      const color = w.use > 1 ? '#e42711' : '#fa580f'
-      if (w.normal > 0)
-        svg +=
-          '<polygon points="' +
-          outline.join(' ') +
-          '" fill="' +
-          color +
-          '" fill-opacity=".6" stroke="' +
-          color +
-          '" stroke-width="3"/>'
-      mini(x, y + 21, (i ? 'R  ' : 'F  ') + Math.round(w.normal) + ' N')
-    })
-  }
-  if (layers['Weight & balance']) {
-    const a = project(cg),
-      b = project(cg.clone().setY(0))
-    line(a, b, '#fa550f', '6 4')
-    dot(a)
-    mini(a[0], a[1] - 22, 'CoM')
-    const pt = project(seat),
-      bt = project(seat.clone().setY(0))
-    line(pt, bt, '#fa550f', '5 4')
-    mini(bt[0], bt[1] - 10, Math.round(sim.height) + ' mm')
-  }
-  if (layers['Rake & trail']) {
-    const v = patches[0].clone()
-    v.x += sim.trail
-    const a = project(v),
-      end = v.clone()
-    end.x -= 1000 * Math.tan((sim.rake * Math.PI) / 180)
-    end.y += 1000 * Math.cos((sim.lean * Math.PI) / 180)
-    end.z += 1000 * Math.sin((sim.lean * Math.PI) / 180)
-    line(a, project(end), '#ff550c', '7 3')
-    line(a, project(v.clone().setY(950)), '#6f737b', '4 4')
-    line(a, project(patches[0]), '#fa550f')
-    mini(a[0], a[1] - 28, Math.round(sim.trail) + ' mm')
-    mini(a[0] - forward * 35, a[1] - 115, sim.rake.toFixed(1) + '°')
-  }
-  if (layers['Lean angle']) {
-    const a = patches[0].clone().lerp(patches[1], 0.5),
-      b = a.clone().setY(1100),
-      c = b.clone()
-    c.y *= Math.cos((sim.lean * Math.PI) / 180)
-    c.z += 1100 * Math.sin((sim.lean * Math.PI) / 180)
-    line(project(a), project(b), '#686b73', '5 4')
-    line(project(a), project(c), '#fa550f')
-    const [x, y] = project(c)
-    mini(x, y, 'Lean ' + Math.round(sim.lean) + '°')
-  }
-  if (layers['Friction circles']) {
-    for (const [w, side, name] of [
-      [sim.f, forward, 'Front'],
-      [sim.r, -forward, 'Rear'],
-    ]) {
-      const r = W < 600 ? 31 : 48,
-        x = W / 2 + side * (r + 15),
-        y = H - 62 - r
-      const scale = w.limit ? r / w.limit : 0
-      const color = w.use > 1 ? '#ce3410' : '#fa550f'
-      svg += `<circle cx="${x}" cy="${y}" r="${r}" fill="white" fill-opacity=".92" stroke="${color}" stroke-width="2"/>`
-      line([x - r, y], [x + r, y], '#aaa', '3 3')
-      line([x, y - r], [x, y + r], '#aaa', '3 3')
-      const tip = [x + w.fy * scale, y - w.fx * scale]
-      line([x, y], tip, color)
-      dot(tip)
-      mini(x, y + r + 16, name + ' ' + (w.normal < 1 ? 'Lift' : Math.round(w.use * 100) + '%'))
-    }
-  }
-  if (layers['Force vectors']) {
-    patches.forEach((v, i) => {
-      const w = i ? sim.r : sim.f
-      for (const [key, axis, color, sign] of [
-        ['load', 'y', '#058d80', 1],
-        ['fx', 'x', '#fc550d', 1],
-        ['fy', 'z', '#2564dd', 1],
-      ]) {
-        if (Math.abs(w[key]) < 0.015) continue
-        const tip = v.clone()
-        tip[axis] += clamp(w[key], -1, 1) * 490 * sign
-        const from = project(v),
-          to = project(tip)
-        const angle = (Math.atan2(to[1] - from[1], to[0] - from[0]) * 180) / Math.PI
-        svg +=
-          '<path d="M' +
-          from +
-          'L' +
-          to +
-          '" stroke="' +
-          color +
-          '" stroke-width="3"/><path d="M0 0l-11 -5v10z" transform="translate(' +
-          to +
-          ') rotate(' +
-          angle +
-          ')" fill="' +
-          color +
-          '"/>'
-      }
-    })
-  }
-  if (side && !inspect)
-    mini(W / 2, headingY, side + ' · F ' + Math.round(sim.f.travel) + ' / R ' + Math.round(sim.r.travel) + ' mm')
-  if (inspect) {
-    const w = inspecting === 'Front tire' ? sim.f : sim.r
-    mini(
-      W / 2,
-      88,
-      (side ? side + ' · ' : '') +
-        inspecting +
-        ' · ' +
-        w.pressure.toFixed(2) +
-        ' bar · ' +
-        Math.round(w.temperature) +
-        ' °C',
-    )
-  }
-  if (layers['Path & heading']) {
-    const frames = player.tracks[side === 'B' ? 1 : 0]
-    const path = frames.filter((_, i) => i % 4 === 0)
-    const xs = path.map((s) => s.north),
-      ys = path.map((s) => s.east)
-    const midX = (Math.max(...xs) + Math.min(...xs)) / 2,
-      midY = (Math.max(...ys) + Math.min(...ys)) / 2
-    const k = 81 / Math.max(3, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
-    const pt = (s) => [54 + (s.north - midX) * k, 51 - (s.east - midY) * k]
-    svg +=
-      '<g transform="translate(' +
-      Math.max(W - 145, 10) +
-      ' ' +
-      (H - 220) +
-      ')"><rect width="108" height="122" rx="10" fill="white" opacity=".95"/><polyline fill="none" stroke="#42485a" stroke-width="2" points="' +
-      path.map(pt).join(' ') +
-      '"/><path d="M0 -8L6 6 0 3 -6 6Z" fill="#fa550f" transform="translate(' +
-      pt(sim) +
-      ') rotate(' +
-      (sim.yaw * 180) / Math.PI +
-      ')"/><text x="54" y="112" text-anchor="middle" font-size="11">' +
-      (sim.distance / 1000).toFixed(1) +
-      ' m</text></g>'
-  }
-  if (lessonRun && !inspect) {
-    const focus = lessonRun.lesson.focus
-    const [x, y] = project(points[focus])
-    svg += `<circle cx="${x}" cy="${y}" r="18" stroke="#fff" stroke-width="4" fill="none"/><circle cx="${x}" cy="${y}" r="18" stroke="#ff5407" stroke-width="2.5" fill="#ff540721"/>`
-  }
-  const lifting = demos[sim.course]?.end
-  if (lifting && !inspect && !sim.crash && lift(sim, lifting) > 10) {
-    const patch = patches[lifting === 'f' ? 0 : 1]
-    const ground = project(patch),
-      wheel = project(patch.clone().setY(patch.y + lift(sim, lifting)))
-    line(ground, wheel, '#f9570d', '4 2')
-    for (const [x, y] of [ground, wheel]) line([x - 9, y], [x + 9, y], '#f9570d')
-  }
-  if (sim.crash)
-    mini(W / 2, H - 87, 'Simulated ' + sim.crash.toLowerCase() + ' · ' + sim.crashAge.toFixed(2) + ' s')
-  else if (sim.driveCut > 0.03 || sim.brakeCut > 0.03)
-    mini(
-      W / 2,
-      H - 87,
-      (sim.driveCut ? 'Drive' : 'Brake') +
-        ' cut · ' +
-        Math.round(100 * Math.max(sim.driveCut, sim.brakeCut)) +
-        '%',
-    )
-  else if (!sim.f.normal && !sim.r.normal) mini(W / 2, H - 87, 'Airborne')
-  else if (sim.f.use > 1 || sim.r.use > 1) mini(W / 2, H - 87, 'Grip limit exceeded')
   return svg
 }
-let previousChartTime = -Infinity
+let previousOverlay = '',
+  previousChartTime = -Infinity
 function frame(now) {
   requestAnimationFrame(frame)
   const dt = Math.max(0, Math.min(0.15, (now - last) * 0.001))
   last = now
-  if ($dialog.open && $('#userGuide')) return
+  if (($dialog.open && $('#userGuide')) || !hasCanvas()) return
   if (player.paused && !dirty) return
   const refreshCharts = dirty
   dirty = false
@@ -1065,72 +1223,67 @@ function frame(now) {
     previousChartTime = now
   }
   sim = player.a
-  if (!$dialog.open) {
-    // A paused live scene can preview geometry and terrain edits without
-    // rewriting the recorded inputs or advancing the suspension.
-    // While a repeat run is on its way, show the edit on the old recording.
-    const preview = (frame, settings) => {
-      if (!frame || !settings) return frame
-      if (stale && player.course && !labSession) {
-        const recorded = Object.fromEntries(rideKeys.filter((k) => k !== 'road').map((k) => [k, frame.p[k]]))
-        return { ...frame, p: { ...settings, ...recorded } }
-      }
-      return player.paused && !player.review ? { ...frame, p: settings } : frame
-    }
-    showMotion((edit && player.b) || sim)
-    const magnify = options.magnify && !inspecting && !options.cutaway
-    const scene = view.render(
-      visualPose(preview(sim, a), magnify),
-      visualPose(preview(player.b, b), magnify),
-      options,
-    )
-    const sectionHost = $('#sectionView')
-    sectionHost.hidden = !options.cutaway
-    if (options.cutaway) internals(sectionHost, (edit && player.b) || sim)
-    if (scene.b) placeHeading(scene.W / 2, 165)
-    let svg = diagram(scene, sim, scene.b ? 'A' : '')
-    if (scene.b) {
-      svg +=
-        '<line x1="' +
-        scene.W +
-        '" x2="' +
-        scene.W +
-        '" y1="75" y2="' +
-        (scene.H - 80) +
-        '" stroke="#bcc2ca"/><g transform="translate(' +
-        scene.W +
-        ',0)">' +
-        diagram(scene.b, player.b, 'B') +
-        '</g>'
-    } else if (player.b) {
-      const other = player.b
-      const tire = inspecting === 'Front tire' ? other.f : other.r
-      const label = inspecting
-        ? `B · ${inspecting} · ${tire.pressure.toFixed(2)} bar · ${Math.round(tire.temperature)} °C`
-        : `B · Front ${Math.round(other.f.travel)} mm / Rear ${Math.round(other.r.travel)} mm`
-      const width = 24 + label.length * 6.8
-      if (!inspecting) placeHeading(scene.W / 2, width)
-      svg += `<g transform="translate(${scene.W / 2},${inspecting ? 117 : headingY + 1})">
-        <rect x="${-width / 2}" y="-12" width="${width}" height="24" rx="6" fill="#eaf3ff" />
-        <text y="4" text-anchor="middle" fill="#155297" font-size="12" font-weight="650">${label}</text>
-        </g>`
-    }
-    if (svg !== previousOverlay) {
-      $('#overlay').innerHTML = svg
-      previousOverlay = svg
-    }
-  }
+  if (!$dialog.open) draw()
   stats((edit && player.b) || sim)
 }
-function open(title, html) {
+// A paused live scene can preview geometry and terrain edits without
+// rewriting the recorded inputs or advancing the suspension.
+// While a repeat run is on its way, show the edit on the old recording.
+function preview(frame, settings) {
+  if (!frame || !settings) return frame
+  if (stale && player.course && !labSession) {
+    const recorded = Object.fromEntries(rideKeys.filter((k) => k !== 'road').map((k) => [k, frame.p[k]]))
+    return { ...frame, p: { ...settings, ...recorded } }
+  }
+  return player.paused && !player.review ? { ...frame, p: settings } : frame
+}
+function draw() {
+  const both = sideBySide() && player.b
+  const active = !both && edit && player.b ? player.b : sim
+  showMotion((edit && player.b) || sim)
+  const magnify = options.magnify && !inspecting && !options.cutaway
+  const scene = view.render(
+    visualPose(preview(active, active === sim ? a : b), magnify),
+    both ? visualPose(preview(player.b, b), magnify) : null,
+    { ...options, rider: options.rider || (screen === 'part' && !!parts[part].rider) },
+  )
+  const sectionHost = $('#sectionView')
+  sectionHost.hidden = !options.cutaway
+  if (options.cutaway) internals(sectionHost, (edit && player.b) || sim)
+  $('#sides').hidden = screen !== 'compare' || !both || !!inspecting
+  $('#sides').classList.toggle('ghost', options.layout === 'ghost')
+  const area = { top: 56, bottom: 30, right: 0, ...insets() }
+  const describe = (side) => ({
+    layers: shownLayers(),
+    side,
+    cutaway: options.cutaway,
+    inspecting,
+    frames: player.tracks[side === 'B' ? 1 : 0],
+    focus: lessonRun?.lesson.focus,
+    headingY: area.top + 20,
+    grip: screen === 'result',
+    quiet: screen === 'compare',
+    ...area,
+  })
+  let svg = diagram(scene, active, describe(scene.b ? 'A' : '')) + callouts(scene, active)
+  if (scene.b)
+    svg +=
+      `<line x1="${scene.W}" x2="${scene.W}" y1="0" y2="${scene.H}" stroke="#ffffff30"/>` +
+      `<g transform="translate(${scene.W},0)">${diagram(scene.b, player.b, describe('B'))}</g>`
+  if (svg !== previousOverlay) {
+    $('#overlay').innerHTML = svg
+    previousOverlay = svg
+  }
+}
+
+// ---- Dialogs and pages ---------------------------------------------------
+function open(title, html = '') {
   $('.dialogHead strong').textContent = title
   $('#content').innerHTML = html
   $dialog.showModal()
   $dialog.scrollTop = 0
 }
 $dialog.onclose = () => {
-  // Leaving the catalog cancels a lesson that is still being prepared.
-  if ($('#catalog [aria-busy]')) lessonToken++
   analysis = false
   dirty = true
 }
@@ -1140,133 +1293,55 @@ $dialog.onclick = (e) => {
 }
 $('#details').onclick = () => {
   analysis = true
-  open('Telemetry & diagnostics', '')
+  open('Telemetry and diagnosis')
   dirty = true
 }
-const publicPage = 'https://apex-suspension-lab.pages.dev/'
 $('#library').onclick = () => {
-  const key = 'apex.lab.v1'
-  let saves = []
-  try {
-    saves = setups.readSaves(JSON.parse(localStorage.getItem(key) || '[]'))
-  } catch {}
-  open(
-    'Saved setups',
-    `<p>Save the current ${b ? (edit ? 'B' : 'A') : ''} configuration in this browser.</p>
-    <form id="save"><input aria-label="Setup name" maxlength="42" required placeholder="Setup name"><button>Save</button></form>
-    <div class="share">
-      <button id="copyLink">Copy link to ${b ? 'A and B' : 'current setup'}</button>
-      <button id="exportSetups">Export saved</button><button id="importSetups">Import</button>
-      <input id="importFile" type="file" accept=".json,application/json" hidden>
-    </div>
-    <p id="storageNote" role="status"></p><div id="saved"></div>`,
-  )
-  const say = (text) => ($('#storageNote').textContent = text)
-  function save() {
-    let stored = true
-    try {
-      localStorage.setItem(key, JSON.stringify(saves))
-    } catch {
-      stored = false
-      say('Browser storage is unavailable. Export your setups to keep them.')
-    }
-    list()
-    return stored
-  }
-  $('#copyLink').onclick = async () => {
-    // A local copy cannot be opened from a link, so point to the public page.
-    const page = location.protocol === 'file:' ? publicPage : location.href.split('#')[0]
-    const url = page + '#s=' + setups.encodeLink({ a, b, edit, scenario: $('#scenario').value })
-    try {
-      await navigator.clipboard.writeText(url)
-      say('Link copied. It contains the settings and selected scenario.')
-    } catch {
-      if (!$('#storageNote')) return
-      $('#storageNote').innerHTML = 'Copy this link:<input id="shareLink" readonly aria-label="Setup link">'
-      $('#shareLink').value = url
-      $('#shareLink').select()
-    }
-  }
-  $('#exportSetups').onclick = () => {
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([setups.exportFile(saves)], { type: 'application/json' }))
-    link.download = 'apex-setups.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
-  }
-  $('#importSetups').onclick = () => $('#importFile').click()
-  $('#importFile').onchange = async (e) => {
-    const [file] = e.target.files
-    if (!file) return
-    const found = setups.importFile(await file.text().catch(() => ''))
-    if (!$('#importFile')) return
-    e.target.value = ''
-    if (!found) return say('That file is not an APEX setup export.')
-    const added = found.filter(
-      (item) => !saves.some((old) => old.name === item.name && matches(old.setup, item.setup)),
-    )
-    saves.unshift(...added)
-    if (save())
-      say(added.length ? `Imported ${added.length} setup${added.length > 1 ? 's' : ''}.` : 'No new setups in that file.')
-  }
-  function list() {
-    $('#exportSetups').disabled = !saves.length
-    $('#saved').replaceChildren()
-    saves.forEach(({ name, setup }, i) => {
-      const row = document.createElement('div')
-      row.innerHTML =
-        '<div><strong></strong><small></small></div><button>Load</button><button>Delete</button>'
-      row.querySelector('strong').textContent = name
-      row.querySelector('small').textContent = setup.name + ' · ' + setup.fk + ' / ' + setup.rk + ' N/mm'
-      const [load, del] = row.querySelectorAll('button')
-      load.disabled = !!b && setup.name !== a.name
-      if (load.disabled) load.title = 'Exit comparison first to switch motorcycles'
-      load.onclick = () => {
-        settle()
-        const course = setup.name === a.name ? request?.course || player.course : ''
-        const restored = { ...setup }
-        if (edit) b = restored
-        else a = restored
-        if (b) for (const k of rideKeys) a[k] = b[k] = restored[k]
-        $('#bike').value = a.name
-        commit('Loaded ' + name)
-        applySetups(course)
-        $dialog.close()
-      }
-      del.onclick = () => {
-        if (del.textContent === 'Delete') {
-          del.textContent = 'Confirm'
-          return
-        }
-        saves.splice(i, 1)
-        save()
-      }
-      $('#saved').append(row)
-    })
-  }
-  $('#save').onsubmit = (e) => {
-    e.preventDefault()
-    const input = $('#save input')
-    if (!input.value.trim()) return
-    saves.unshift({ name: input.value.trim(), setup: { ...p } })
-    input.value = ''
-    save()
-  }
-  list()
+  open('Saved setups')
+  showLibrary($('#content'), { a, b, edit, scenario: $('#scenario').value }, (name, restored) => {
+    settle()
+    const course = restored.name === a.name ? request?.course || player.course : ''
+    if (restored.name !== a.name) baseline = { ...restored }
+    if (edit) b = restored
+    else a = restored
+    if (b) for (const k of rideKeys) a[k] = b[k] = restored[k]
+    $('#bike').value = a.name
+    commit('Loaded ' + name)
+    applySetups(course)
+    $dialog.close()
+  })
 }
+$('#guide').onclick = () => {
+  open('User guide')
+  showGuide($('#content'))
+  refresh()
+}
+function drawGallery() {
+  gallery($('#gallery'), {
+    current: $('#scenario').value,
+    busy: request?.course,
+    onSelect: (id) => {
+      $('#scenario').value = id
+      $('#scenario').onchange()
+      run(id)
+    },
+  })
+}
+
+// ---- Lessons -------------------------------------------------------------
 let lessonRun = null,
   lessonToken = 0,
   updateLesson = null
-function applyLayers(enabled) {
-  Object.keys(layers).forEach((key, i) => {
-    layers[key] = enabled.includes(key)
-    menu.querySelectorAll('input')[i].checked = layers[key]
-  })
+function drawLessons() {
+  if ($('#catalog')) return
+  $('#lessonList').innerHTML = catalog()
+  for (const btn of all('[data-lesson]')) btn.onclick = () => startLesson(+btn.dataset.lesson)
+  refresh()
 }
 // Prepare both recordings before leaving the current ride.
 async function startLesson(index) {
   const token = ++lessonToken
-  const button = $dialog.open ? $(`[data-lesson="${index}"]`) : $('#lesson .ls-next')
+  const button = screen === 'lessons' ? $(`[data-lesson="${index}"]`) : $('#lesson .ls-next')
   button?.setAttribute('aria-busy', true)
   let prepared
   try {
@@ -1276,43 +1351,30 @@ async function startLesson(index) {
     if (token === lessonToken) toast('The lesson could not be prepared. Try again.')
   }
   button?.removeAttribute('aria-busy')
-  if (!prepared || token !== lessonToken) return
-  if ($dialog.open) $dialog.close()
+  // Leaving the lessons cancels one that is still being prepared.
+  if (!prepared || token !== lessonToken || !['lessons', 'lesson'].includes(screen)) return
   if (!labSession) {
     dragging = false
     settle()
-    labSession = {
-      request,
-      stale,
-      a,
-      b,
-      edit,
-      player,
-      archived,
-      options: { ...options },
-      camera: inspecting || $('#views .active')?.textContent.trim() || '3D',
-      overlays: Object.keys(layers).filter((k) => layers[k]),
-    }
+    labSession = { request, stale, a, b, edit, player, options: { ...options }, overlays: activeLayers() }
   }
   setRequest(null)
   stale = false
   $('#toast').hidden = true
   lessonRun = prepared
   const { lesson } = lessonRun
-  document.body.classList.add('inLesson')
-  $('#setupPanel').hidden = true
   $('#lesson').hidden = false
   edit = 0
   b = null
-  options.layout = 'single'
   toggle('cutaway', false)
   toggle('rider', !!lesson.rider)
   applyLayers(lesson.layers)
   $('#rate').value = String(lesson.speed)
   selectPass(0, true)
   view.build(a)
+  show('lesson')
   setCamera(lesson.camera)
-  if (matchMedia('(max-width:860px)').matches) window.scrollTo(0, 0)
+  if (small.matches) window.scrollTo(0, 0)
 }
 function selectPass(i, replay) {
   const { tracks, setups, lesson } = lessonRun
@@ -1330,17 +1392,17 @@ function selectPass(i, replay) {
   updateLesson = showLesson(panel, lessonRun, i, {
     seek,
     select: selectPass,
-    leave: exitLesson,
+    leave: () => exitLesson(),
     start: startLesson,
   })
   if (!replay) panel.querySelector('.ls-body').scrollTop = scroll
   dirty = true
 }
-function exitLesson() {
+function exitLesson(back = true) {
   if (!labSession) return
   lessonToken++
-  const { camera, overlays, request: pending } = labSession
-  ;({ a, b, player, edit, archived, stale } = labSession)
+  const { overlays, request: pending } = labSession
+  ;({ a, b, player, edit, stale } = labSession)
   Object.assign(options, labSession.options)
   toggle('rider', options.rider)
   toggle('cutaway', options.cutaway)
@@ -1348,38 +1410,22 @@ function exitLesson() {
   $('#rate').value = String(player.rate)
   applyLayers(overlays)
   labSession = lessonRun = updateLesson = null
-  document.body.classList.remove('inLesson')
   $('#lesson').replaceChildren()
   $('#lesson').hidden = true
-  $('#setupPanel').hidden = false
-  fields()
   view.build(a)
-  setCamera(camera)
   if (pending) run(pending.course, pending.keep)
-}
-$('#lessons').onclick = () => {
-  open('Guided lessons', catalog())
-  for (const btn of all('[data-lesson]')) btn.onclick = () => startLesson(+btn.dataset.lesson)
-}
-$('#sceneMode').onchange = (e) => {
-  options.mode = e.target.value
-  dirty = true
+  if (back) show('lessons')
 }
 
-$('#guide').onclick = () => {
-  open('APEX · User guide', '')
-  showGuide($('#content'))
-  refresh()
-}
-
+// ---- Start ---------------------------------------------------------------
 function openSession(session) {
   ;({ a, b, edit } = session)
+  baseline = { ...a }
   $('#bike').value = a.name
   if (scenarios[session.scenario]) $('#scenario').value = session.scenario
   $('#scenario').title = scenarios[$('#scenario').value][3]
-  showComparison()
   rebuild()
-  setCamera('3D')
+  if (screen) followComparison()
 }
 // Shared links carry their settings after the # sign, which browsers keep local.
 function openLink() {
@@ -1391,18 +1437,23 @@ function openLink() {
     location.hash = ''
   }
   if (!session) return toast('This setup link is incomplete or damaged.')
-  if (labSession) exitLesson()
   if ($dialog.open) $dialog.close()
+  if (labSession) exitLesson(false)
   settle()
   openSession(session)
+  show(b ? 'compare' : 'ride')
   if (commit('Opened a shared setup')) toast('Opened a shared setup.', true)
 }
 let stored = null
 try {
   stored = setups.unpackSession(JSON.parse(localStorage.getItem(sessionKey)))
 } catch {}
-openSession(stored ?? { a, b, edit, scenario: 'bump' })
+openSession(stored ?? { a, b, edit, scenario: 'trail' })
+// Changes since the preset are the "before" of the first test.
+if (stored && !b) baseline = preset(a.name)
 committed = capture()
+refresh()
+show('ride')
 if (stored && (b || !matches(a, preset(a.name)))) showHistory('Restored your last session')
 openLink()
 window.addEventListener('hashchange', openLink)

@@ -17,36 +17,17 @@ import {
   massProperties,
 } from './physics.js'
 
-// Tuning panel for tabs 1 (Setup), 2 (Tires & rider) and 3 (Geometry).
+// Settings for one part of the motorcycle, as a list of groups from parts.js.
 // p is the live setup and stays the source of truth; onChange(key) follows every edit.
 
 const G = 9.81
 const KNEE = 135
-let end = 0 // 0 front, 1 rear; survives host rebuilds
 const target = { f: 30, r: 32 } // sag target, % of travel
 
 const svg = (d, extra = '') =>
   `<svg class="tn-i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${extra}>${d}</svg>`
 const ICON = {
   reset: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
-  spring: svg('<path d="M6 3h12M6 21h12"/><path d="M7 6l10 2-10 2 10 2-10 2 10 2"/>'),
-  damper: svg('<rect x="8" y="3" width="8" height="10" rx="1"/><path d="M12 13v8M9 21h6M12 3V1"/>'),
-  target: svg(
-    '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
-  ),
-  link: svg(
-    '<circle cx="5" cy="17" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="12" cy="17" r="2"/><path d="M7 17h3M13.5 15.5 17.5 8.5"/>',
-  ),
-  drop: svg('<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>'),
-  tire: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'),
-  gear: svg(
-    '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
-  ),
-  rider: svg('<circle cx="14" cy="4" r="2"/><path d="M8 21l3-6 3 2v4M6 12l4-4 4 2 3 4"/>'),
-  frame: svg(
-    '<circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M5 17l5-8h6l3 8M10 9 8 5h3"/>',
-  ),
-  mass: svg('<path d="M6 8h12l2 12H4z"/><circle cx="12" cy="5" r="2"/>'),
   wand: svg('<path d="M4 20 16 8M14 4v3M18 6h-3M19 10v3M21 12h-3"/>'),
 }
 
@@ -67,8 +48,6 @@ function slider(p, key, opts = {}) {
   return `<div class="field tn-field${lo < 0 ? ' tn-center' : ''}"><div><label for="${key}">${opts.label || label}</label><output for="${key}" data-key="${key}"></output></div>
 <input type="range" id="${key}" min="${lo}" max="${hi}" step="${step}" value="${p[key]}" data-unit="${unit}"${opts.hint ? ` aria-describedby="${key}-hint"` : ''}>${ends}${hint}</div>`
 }
-const group = (title, icon, body, id = '') =>
-  `<section class="tn-group"${id ? ` id="${id}"` : ''}><h4>${icon}${title}</h4>${body}</section>`
 const stat = (label, id, unit = '') =>
   `<div class="tn-stat"><span>${label}</span><b><span data-stat="${id}"></span><small>${unit}</small></b></div>`
 const segmented = (name, label, items, value) =>
@@ -79,94 +58,77 @@ const segmented = (name, label, items, value) =>
     )
     .join('')}</div>`
 
-function setupHTML(p, e) {
-  const front = e === 'f'
-  return (
-    `<nav id="ends" class="tn-ends-nav" aria-label="Suspension end"><button type="button" aria-pressed="${front}" class="${front ? 'active' : ''}">Front fork</button><button type="button" aria-pressed="${!front}" class="${front ? '' : 'active'}">Rear shock</button></nav>` +
-    group(
-      'Spring',
-      ICON.spring,
-      slider(p, e + 'k') +
-        slider(p, e + 'p') +
-        slider(p, e + 'prog', { hint: 'Extra rate added toward the end of travel.' }) +
-        slider(p, e + 't') +
-        `<div class="tn-stats">${stat('Wheel rate at sag', 'rate', 'N/mm')}${stat('Natural freq.', 'freq', 'Hz')}${stat('Force at bottom', 'bottom', 'kN')}</div>`,
-    ) +
-    group(
-      'Sag',
-      ICON.target,
-      `<div class="tn-sag" aria-live="polite"><div class="tn-bar"><i data-bar="free"></i><i data-bar="static"></i><em data-bar="target"></em></div>
-<div class="tn-stats">${stat('Free sag', 'free', 'mm')}${stat('Rider sag', 'static', 'mm')}${stat('Of travel', 'pct', '%')}</div></div>` +
-        `<div class="field tn-field"><div><label for="tn-target">Target rider sag</label><output for="tn-target" data-key="tn-target"></output></div>
-<input type="range" id="tn-target" min="15" max="45" step="1" value="${target[e]}" data-unit="%"></div>` +
-        `<button type="button" class="tn-action" data-act="calibrate">${ICON.wand}Set preload for target sag</button>`,
-    ) +
-    group(
-      'Damping',
-      ICON.damper,
-      `<figure class="tn-graph"><svg viewBox="0 0 300 170" role="img" aria-labelledby="tn-graph-cap" tabindex="-1" data-graph></svg>
-<figcaption id="tn-graph-cap"><span>Force vs shaft velocity. Drag the curve to set low and high-speed damping.</span><b data-readout></b></figcaption></figure>` +
-        slider(p, e + 'c') +
-        slider(p, e + 'hi') +
-        slider(p, e + 'b') +
-        slider(p, e + 'hb') +
-        `<div class="tn-stats">${stat('Critical ratio', 'zeta', 'ζ')}${stat('Knee', 'knee', 'mm/s')}</div>`,
-    ) +
-    group(
-      'Damper internals',
-      ICON.damper,
-      slider(p, e + 'seal') +
-        slider(p, e + 'viscosity') +
-        slider(p, e + 'startOil', {
-          hint: 'Higher oil temperatures reduce bleed resistance. Compare hot and cold runs.',
-        }) +
-        slider(p, e + 'shim', { hint: 'Stiffer valve shims resist opening as flow rises.' }) +
-        slider(p, e + 'charge', {
-          label: front ? 'Cartridge precharge' : 'Nitrogen precharge',
-          hint: 'Low pressure can cause cavitation and loss of damping.',
-        }) +
-        slider(p, e + 'buffer', {
-          label: front ? 'Hydraulic stop zone' : 'Bump rubber zone',
-          hint: 'Percentage of usable wheel travel just before bottom out.',
-        }) +
-        '<p class="tn-hint">Open Cutaway for live oil flow, valve motion and pressure.</p>',
-    ) +
-    (front
-      ? group(
-          'Fork internals',
-          ICON.drop,
-          slider(p, 'oil', {
-            hint: 'A smaller air gap means more oil and a stronger air spring near bottom out.',
-          }) +
-            `<div class="tn-stats">${stat('Fork stroke', 'fstroke', 'mm')}${stat('Air spring at bottom', 'air', 'N')}</div>`,
-        )
-      : group(
-          'Linkage',
-          ICON.link,
-          slider(p, 'ratio') +
-            slider(p, 'rising') +
-            slider(p, 'stroke') +
-            slider(p, 'mount') +
-            slider(p, 'sprocket') +
-            `<div class="tn-stats">${stat('Ratio at sag', 'atSag', ':1')}${stat('Chain angle', 'chainAngle', '°')}${stat('Axle offset', 'axleOffset', 'mm')}</div>` +
-            `<div class="tn-stats">${stat('Usable travel', 'usable', 'mm')}${stat('Shock at sag', 'sstroke', 'mm')}</div><p class="tn-warn" data-warn hidden></p>`,
-        ))
-  )
-}
-function tiresHTML(p) {
-  const tire = (e, name) =>
-    group(
-      name,
-      ICON.tire,
-      slider(p, e + 'r') +
-        slider(p, e + 'bar') +
-        slider(p, e + 'temp') +
-        `<div class="tn-stats">${stat('Hot pressure', e + 'hot', 'bar')}${stat('Grip factor', e + 'grip', '%')}</div>`,
-    )
-  return (
-    group(
-      'Compound',
-      ICON.tire,
+const tire = (p, e) =>
+  slider(p, e + 'bar') +
+  slider(p, e + 'temp') +
+  slider(p, e + 'r') +
+  `<div class="tn-stats">${stat('Hot pressure', e + 'hot', 'bar')}${stat('Grip factor', e + 'grip', '%')}</div>`
+const spring_ = (p, e) =>
+  slider(p, e + 'k') +
+  slider(p, e + 'p') +
+  slider(p, e + 'prog', { hint: 'Extra rate added toward the end of travel.' }) +
+  slider(p, e + 't') +
+  `<div class="tn-stats">${stat('Wheel rate at sag', 'rate', 'N/mm')}${stat('Natural freq.', 'freq', 'Hz')}${stat('Force at bottom', 'bottom', 'kN')}</div>`
+const sag_ = (p, e) =>
+  `<div class="tn-sag" aria-live="polite"><div class="tn-bar"><i data-bar="free"></i><i data-bar="static"></i><em data-bar="target"></em></div>
+<div class="tn-stats">${stat('Free sag', 'free', 'mm')}${stat('Rider sag', 'static', 'mm')}${stat('Of travel', 'pct', '%')}</div></div>
+<div class="field tn-field"><div><label for="tn-target">Target rider sag</label><output for="tn-target" data-key="tn-target"></output></div>
+<input type="range" id="tn-target" min="15" max="45" step="1" value="${target[e]}" data-unit="%"></div>
+<button type="button" class="tn-action" data-act="calibrate">${ICON.wand}Set preload for target sag</button>`
+const damping_ = (p, e) =>
+  `<figure class="tn-graph"><svg viewBox="0 0 300 170" role="img" aria-labelledby="tn-graph-cap" tabindex="-1" data-graph></svg>
+<figcaption id="tn-graph-cap"><span>Force against shaft speed. Drag the curve, or use the sliders.</span><b data-readout></b></figcaption></figure>` +
+  slider(p, e + 'c') +
+  slider(p, e + 'hi') +
+  slider(p, e + 'b') +
+  slider(p, e + 'hb') +
+  `<div class="tn-stats">${stat('Critical ratio', 'zeta', 'ζ')}${stat('Knee', 'knee', 'mm/s')}</div>`
+const internals_ = (p, e) =>
+  slider(p, e + 'seal') +
+  slider(p, e + 'viscosity') +
+  slider(p, e + 'startOil', {
+    hint: 'Higher oil temperatures reduce bleed resistance. Compare hot and cold runs.',
+  }) +
+  slider(p, e + 'shim', { hint: 'Stiffer valve shims resist opening as flow rises.' }) +
+  slider(p, e + 'charge', {
+    label: e === 'f' ? 'Cartridge precharge' : 'Nitrogen precharge',
+    hint: 'Low pressure can cause cavitation and loss of damping.',
+  }) +
+  slider(p, e + 'buffer', {
+    label: e === 'f' ? 'Hydraulic stop zone' : 'Bump rubber zone',
+    hint: 'Percentage of usable wheel travel just before bottom out.',
+  }) +
+  '<p class="tn-hint">Turn on Cutaway for live oil flow, valve motion and pressure.</p>'
+
+// name -> [title, content]
+const GROUPS = {
+  spring: ['Spring', spring_],
+  sag: ['Sag', sag_],
+  damping: ['Damping', damping_],
+  internals: ['Damper internals', internals_],
+  tire: ['Pressure & size', tire],
+  oil: [
+    'Oil level',
+    (p) =>
+      slider(p, 'oil', {
+        hint: 'A smaller air gap means more oil and a stronger air spring near bottom out.',
+      }) +
+      `<div class="tn-stats">${stat('Fork stroke', 'fstroke', 'mm')}${stat('Air spring at bottom', 'air', 'N')}</div>`,
+  ],
+  linkage: [
+    'Linkage',
+    (p) =>
+      slider(p, 'ratio') +
+      slider(p, 'rising') +
+      slider(p, 'stroke') +
+      slider(p, 'mount') +
+      slider(p, 'sprocket') +
+      `<div class="tn-stats">${stat('Ratio at sag', 'atSag', ':1')}${stat('Chain angle', 'chainAngle', '°')}${stat('Axle offset', 'axleOffset', 'mm')}</div>` +
+      `<div class="tn-stats">${stat('Usable travel', 'usable', 'mm')}${stat('Shock at sag', 'sstroke', 'mm')}</div><p class="tn-warn" data-warn hidden></p>`,
+  ],
+  compound: [
+    'Compound',
+    (p) =>
       segmented(
         'compound',
         'Tire compound',
@@ -177,75 +139,77 @@ function tiresHTML(p) {
         ],
         p.compound,
       ) +
-        `<p class="tn-hint" data-stat="compound"></p>` +
-        slider(p, 'mu'),
-    ) +
-    tire('f', 'Front tire') +
-    tire('r', 'Rear tire') +
-    group(
-      'Drivetrain',
-      ICON.gear,
+      `<p class="tn-hint" data-stat="compound"></p>` +
+      slider(p, 'mu'),
+  ],
+  drive: [
+    'Engine & gear',
+    (p) =>
       `<div class="tn-label">Gear</div>` +
-        segmented(
-          'gear',
-          'Gear',
-          [1, 2, 3, 4, 5, 6].map((g) => [g, String(g)]),
-          p.gear,
-        ) +
-        slider(p, 'power') +
-        slider(p, 'engine', { hint: 'Retarding force at the rear wheel when the throttle is closed.' }) +
-        `<div class="tn-stats">${stat('Top speed in gear', 'top', 'km/h')}${stat('Drive at rear', 'drive', 'g')}</div>`,
-    ) +
-    group(
-      'Body position',
-      ICON.rider,
+      segmented(
+        'gear',
+        'Gear',
+        [1, 2, 3, 4, 5, 6].map((g) => [g, String(g)]),
+        p.gear,
+      ) +
+      slider(p, 'power') +
+      slider(p, 'engine', { hint: 'Retarding force at the rear wheel when the throttle is closed.' }) +
+      `<div class="tn-stats">${stat('Top speed in gear', 'top', 'km/h')}${stat('Drive at rear', 'drive', 'g')}</div>`,
+  ],
+  body: [
+    'Body position',
+    (p) =>
       slider(p, 'shift', { ends: ['Back', 'Neutral', 'Forward'] }) +
-        slider(p, 'tuck', { ends: ['Upright', 'Full tuck'] }) +
-        slider(p, 'hang', { ends: ['Left', 'Centered', 'Right'] }) +
-        slider(p, 'cda', { hint: 'Frontal area × drag coefficient. A full tuck cuts it by 22%.' }) +
-        `<div class="tn-stats">${stat('Front load', 'bias', '%')}${stat('CoM height', 'cgnow', 'mm')}${stat('Drag at 130 km/h', 'drag', 'N')}</div>`,
-    )
-  )
-}
-function geometryHTML(p) {
-  return (
-    group(
-      'Chassis',
-      ICON.frame,
+      slider(p, 'tuck', { ends: ['Upright', 'Full tuck'] }) +
+      slider(p, 'hang', { ends: ['Left', 'Centered', 'Right'] }) +
+      slider(p, 'rider') +
+      slider(p, 'cda', { hint: 'Frontal area × drag coefficient. A full tuck cuts it by 22%.' }) +
+      `<div class="tn-stats">${stat('Front load', 'bias', '%')}${stat('CoM height', 'cgnow', 'mm')}${stat('Drag at 130 km/h', 'drag', 'N')}</div>`,
+  ],
+  chassis: [
+    'Chassis',
+    (p) =>
       slider(p, 'base') +
-        slider(p, 'rake') +
-        slider(p, 'offset') +
-        slider(p, 'trail', {
-          hint: 'Trail follows rake, offset and front radius. Moving it changes the offset.',
-        }) +
-        slider(p, 'height') +
-        slider(p, 'pivot') +
-        slider(p, 'armAngle') +
-        `<div class="tn-stats">${stat('Steering axis', 'axis', 'mm')}${stat('Swingarm', 'arm', '°')}</div>`,
-    ) +
-    group(
-      'Mass & balance',
-      ICON.mass,
+      slider(p, 'rake') +
+      slider(p, 'offset') +
+      slider(p, 'trail', {
+        hint: 'Trail follows rake, offset and front radius. Moving it changes the offset.',
+      }) +
+      slider(p, 'height') +
+      slider(p, 'pivot') +
+      slider(p, 'armAngle') +
+      `<div class="tn-stats">${stat('Steering axis', 'axis', 'mm')}${stat('Swingarm', 'arm', '°')}</div>`,
+  ],
+  mass: [
+    'Mass & balance',
+    (p) =>
       slider(p, 'kg') +
-        slider(p, 'rider') +
-        slider(p, 'bias') +
-        slider(p, 'cg') +
-        slider(p, 'fu') +
-        slider(p, 'ru') +
-        `<div class="tn-stats">${stat('Total', 'mass', 'kg')}${stat('Sprung', 'sprung', 'kg')}${stat('Front load', 'gbias', '%')}</div>`,
-    )
-  )
+      slider(p, 'rider') +
+      slider(p, 'bias') +
+      slider(p, 'cg') +
+      slider(p, 'fu') +
+      slider(p, 'ru') +
+      `<div class="tn-stats">${stat('Total', 'mass', 'kg')}${stat('Sprung', 'sprung', 'kg')}${stat('Front load', 'gbias', '%')}</div>`,
+  ],
 }
+const split = (id) => (id.includes('.') ? id.split('.') : ['', id])
 
-const TITLES = ['', 'Suspension', 'Tires & rider', 'Geometry']
-
-export function tuning(host, p, tab, onChange) {
-  const e = end ? 'r' : 'f'
+export function tuning(host, p, title, groups, onChange) {
+  // Every group on one page belongs to the same end.
+  const ids = groups.map(split)
+  const names = ids.map(([, name]) => name)
+  const has = (...wanted) => wanted.some((name) => names.includes(name))
+  const e = ids.find(([end]) => end)?.[0] || (has('linkage') ? 'r' : 'f')
   const root = document.createElement('div')
-  root.className = 'tn tn-tab' + tab
+  root.className = 'tn'
   root.innerHTML =
-    `<h3>${TITLES[tab] || ''}<button type="button" class="tn-reset" title="Reset this page to the preset" aria-label="Reset ${TITLES[tab]} to preset">${ICON.reset}</button></h3>` +
-    (tab === 1 ? setupHTML(p, e) : tab === 2 ? tiresHTML(p) : geometryHTML(p))
+    `<h3>${title}<button type="button" class="tn-reset" title="Reset these settings to the preset">${ICON.reset}Preset</button></h3>` +
+    ids
+      .map(([, name]) => {
+        const [heading, content] = GROUPS[name]
+        return `<section class="tn-group">${groups.length > 1 && heading !== title ? `<h4>${heading}</h4>` : ''}${content(p, e)}</section>`
+      })
+      .join('')
   host.replaceChildren(root)
   const $ = (s) => root.querySelector(s)
   const all = (s) => [...root.querySelectorAll(s)]
@@ -293,7 +257,7 @@ export function tuning(host, p, tab, onChange) {
 
   function derived() {
     const m = massProperties(p)
-    if (tab === 1) {
+    if (has('spring', 'sag', 'damping', 'oil', 'linkage')) {
       const t = p[e + 't'],
         s = sag(p, e),
         free = sag(p, e, 0)
@@ -305,17 +269,20 @@ export function tuning(host, p, tab, onChange) {
       put('free', fmt(free))
       put('static', fmt(s))
       put('pct', fmt((s / t) * 100))
-      const w = (x) => clamp((x / t) * 100, 0, 100) + '%'
-      $('[data-bar="free"]').style.width = w(free)
-      $('[data-bar="static"]').style.width = w(s)
-      $('[data-bar="target"]').style.left = target[e] + '%'
+      if (has('sag')) {
+        const w = (x) => clamp((x / t) * 100, 0, 100) + '%'
+        $('[data-bar="free"]').style.width = w(free)
+        $('[data-bar="static"]').style.width = w(s)
+        $('[data-bar="target"]').style.left = target[e] + '%'
+      }
       put('zeta', fmt(p[e + 'c'] / 100, 2) + ' / ' + fmt(p[e + 'b'] / 100, 2))
       put('knee', fmt(KNEE / (e === 'f' ? Math.cos(p.rake * rad) : 2.55)))
-      if (e === 'f') {
+      if (has('oil')) {
         put('fstroke', fmt(stroke(p, 'f', t)))
         const air = spring(p, 'f', t * 0.98) - spring({ ...p, oil: 1e9 }, 'f', t * 0.98)
         put('air', fmt(air))
-      } else {
+      }
+      if (has('linkage')) {
         const usable = rearLimit(p),
           geometry = rearGeometry(p, s)
         put('atSag', fmt(geometry.ratio, 2))
@@ -328,34 +295,32 @@ export function tuning(host, p, tab, onChange) {
         warn.textContent = `Shock stroke limits wheel travel to ${fmt(usable)} of ${fmt(t)} mm.`
       }
       graph()
-    } else if (tab === 2) {
+    }
+    if (has('compound', 'tire')) {
       const optimum = [78, 65, 46][p.compound],
         factor = [1.055, 1, 0.93][p.compound]
       put('compound', `Works best near ${optimum} °C. Base grip ×${factor}.`)
-      for (const x of ['f', 'r']) {
-        const ref = x === 'r' ? 2.5 : 2.3
-        const hot = (p[x + 'bar'] * (optimum + 273)) / (p[x + 'temp'] + 273)
-        put(x + 'hot', fmt(hot, 2))
-        const g = clamp(
-          1 - 0.00011 * (p[x + 'temp'] - optimum) ** 2 - 0.075 * (p[x + 'bar'] - ref) ** 2,
-          0.48,
-          1,
-        )
-        put(x + 'grip', fmt(g * factor * 100))
-      }
-      const gear = gearRatios[p.gear]
-      put('top', fmt(topSpeed(p, gear) * 3.6))
-      put('drive', fmt(p.power * gear, 2))
-      put('bias', fmt(m.bias * 100, 1))
-      put('cgnow', fmt(m.cg))
-      put('drag', fmt(airDrag(p, 130 / 3.6)))
-    } else {
-      put('axis', fmt(p.offset, 1) + ' off / ' + fmt(trailOf(p)) + ' tr')
-      put('arm', fmt(Math.atan2(p.pivot - p.rr, p.base / 2 - 178) / rad + p.armAngle - 11, 1))
-      put('mass', fmt(m.mass))
-      put('sprung', fmt(m.sprung, 1))
-      put('gbias', fmt(m.bias * 100, 1))
+      const ref = e === 'r' ? 2.5 : 2.3
+      const hot = (p[e + 'bar'] * (optimum + 273)) / (p[e + 'temp'] + 273)
+      put(e + 'hot', fmt(hot, 2))
+      const g = clamp(
+        1 - 0.00011 * (p[e + 'temp'] - optimum) ** 2 - 0.075 * (p[e + 'bar'] - ref) ** 2,
+        0.48,
+        1,
+      )
+      put(e + 'grip', fmt(g * factor * 100))
     }
+    const gear = gearRatios[p.gear]
+    put('top', fmt(topSpeed(p, gear) * 3.6))
+    put('drive', fmt(p.power * gear, 2))
+    put('bias', fmt(m.bias * 100, 1))
+    put('cgnow', fmt(m.cg))
+    put('drag', fmt(airDrag(p, 130 / 3.6)))
+    put('axis', fmt(p.offset, 1) + ' off / ' + fmt(trailOf(p)) + ' tr')
+    put('arm', fmt(Math.atan2(p.pivot - p.rr, p.base / 2 - 178) / rad + p.armAngle - 11, 1))
+    put('mass', fmt(m.mass))
+    put('sprung', fmt(m.sprung, 1))
+    put('gbias', fmt(m.bias * 100, 1))
   }
 
   // Force-velocity graph: x = shaft velocity mm/s, y = damper force N
@@ -461,16 +426,7 @@ export function tuning(host, p, tab, onChange) {
   root.addEventListener('click', (ev) => {
     const b = ev.target.closest('button')
     if (!b) return
-    if (b.parentElement.id === 'ends') {
-      const i = [...b.parentElement.children].indexOf(b)
-      if (i !== end) {
-        end = i
-        const top = host.scrollTop
-        tuning(host, p, tab, onChange)
-        host.scrollTop = top
-        host.querySelector('#ends button:nth-child(' + (i + 1) + ')').focus()
-      }
-    } else if (b.closest('[data-seg]')) {
+    if (b.closest('[data-seg]')) {
       const key = b.closest('[data-seg]').dataset.seg
       p[key] = +b.dataset.value
       change(key)
@@ -484,11 +440,11 @@ export function tuning(host, p, tab, onChange) {
       const keys = all('input[type=range]')
         .map((el) => el.id)
         .filter((k) => k in p)
-      if (tab === 2) keys.push('compound', 'gear')
+      keys.push(...all('[data-seg]').map((el) => el.dataset.seg))
       for (const k of keys) p[k] = initial[k]
       if (keys.includes('rake') || keys.includes('fr')) p.offset = initial.offset
       for (const k of keys) onChange(k)
-      if (tab !== 1) change('rake')
+      if (keys.includes('rake') || keys.includes('fr')) change('rake')
       sync()
     }
   })

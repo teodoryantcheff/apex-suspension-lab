@@ -234,7 +234,7 @@ export function createView(host, onOrbit, invalidate) {
       : new T.Vector3(45, (withRider ? 750 : 536) + Math.max(0, sim.heave * 0.91), center)
     if (fly && model === bike) {
       const offset = new T.Vector3()
-      const e = fly(goal, target, offset, target)
+      const e = fly(goal, target.clone(), offset, target)
       aim(e)
       if (e < 1) invalidate()
       else fly = null

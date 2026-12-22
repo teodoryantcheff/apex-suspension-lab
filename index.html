@@ -3,64 +3,91 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101114" />
     <title>APEX — Suspension Lab</title>
     <link rel="icon" href="/assets/icon.svg?inline" />
   </head>
-  <body>
+  <body data-screen="ride">
     <header>
-      <div class="brand">
-        <svg viewBox="0 0 52 34">
-          <path fill="currentColor" d="M0 33 20 1h10L10 33zm15 0L35 1h10L25 33zm15 0 11-17 10 17z" /></svg
-        >APEX
+      <div class="brand" role="img" aria-label="APEX Suspension Lab">
+        <svg viewBox="0 0 52 34" aria-hidden="true">
+          <path fill="currentColor" d="M0 33 20 1h10L10 33zm15 0L35 1h10L25 33zm15 0 11-17 10 17z" />
+        </svg>
       </div>
-      <span class="subtitle">Suspension Lab</span>
+      <nav id="screens" aria-label="Main">
+        <button data-go="ride">Ride</button>
+        <button data-go="tests">Tests</button>
+        <button data-go="lessons">Lessons</button>
+        <button data-go="bench">Bench</button>
+      </nav>
       <div class="spacer"></div>
-      <div class="select bike">
-        <i data-lucide="motorbike"></i
-        ><select aria-label="Motorcycle" id="bike"></select
-        ><i data-lucide="chevron-down"></i>
-      </div>
-      <button id="lessons" title="Guided lessons">
-        <i data-lucide="graduation-cap"></i><span>Lessons</span>
-      </button>
       <button id="library" title="Saved setups"><i data-lucide="bookmark"></i><span>Setups</span></button>
-      <button id="compare" title="Compare A and B" aria-pressed="false">
-        <i data-lucide="columns-2"></i><span>Compare</span>
-      </button>
-      <button id="reset" title="Reset all"><i data-lucide="rotate-ccw"></i><span>Reset</span></button>
-      <button id="guide" title="User guide" aria-label="User guide"><i data-lucide="circle-help"></i><span>Guide</span></button>
+      <button id="guide" title="User guide" aria-label="User guide"><i data-lucide="circle-question-mark"></i></button>
     </header>
     <main>
-      <section id="stage">
+      <section id="stage" aria-label="Motorcycle">
         <div id="viewport"><svg id="overlay"></svg></div>
+        <div id="scrim"></div>
+        <div id="callouts"></div>
+        <div id="sides" hidden>
+          <div class="side" data-side="a"></div>
+          <div class="side" data-side="b"></div>
+        </div>
         <div id="sectionView" hidden></div>
-        <div class="top tools">
-          <nav class="float" id="views">
-            <button class="active"><i data-lucide="box"></i>3D</button><button>Side</button
-            ><button>Front</button><button>Rear</button>
+        <div id="hud">
+          <button id="back" hidden><i data-lucide="arrow-left"></i><span></span></button>
+          <h1 id="title" hidden></h1>
+          <div id="bikeSlot">
+            <div class="select bike">
+              <select aria-label="Motorcycle" id="bike"></select><i data-lucide="chevron-down"></i>
+            </div>
+          </div>
+          <div id="speedo"><b id="speedNow"></b><small>km/h</small></div>
+          <div id="inputsNow"></div>
+          <button id="returnLive" hidden>Back to live ride</button>
+        </div>
+        <div id="viewTools" class="glass">
+          <nav id="views" aria-label="Camera">
+            <button class="active">3D</button><button>Side</button><button>Front</button><button>Rear</button>
           </nav>
-          <div class="spacer"></div>
-          <div class="select float" id="modeSelect">
-            <i data-lucide="sun"></i>
-            <select id="sceneMode" aria-label="Rendering mode" title="Rendering mode">
+          <div class="toggles">
+            <button id="cutaway" title="Suspension cutaway" aria-pressed="false">
+              <i data-lucide="scan-line"></i><span>Cutaway</span>
+            </button>
+            <button id="riderView" title="Show rider" aria-pressed="false">
+              <i data-lucide="user-round"></i><span>Rider</span>
+            </button>
+            <button id="dimensions" title="Show dimensions" aria-pressed="false">
+              <i data-lucide="ruler"></i><span>Dimensions</span>
+            </button>
+            <button id="layers" title="More overlays" aria-expanded="false">
+              <i data-lucide="layers"></i><span>Overlays</span>
+            </button>
+            <button id="inspect" title="Inspect front tire" aria-pressed="false">
+              <i data-lucide="focus"></i><span>Contact</span>
+            </button>
+            <button id="scene" title="Scene" aria-expanded="false"><i data-lucide="sun"></i><span>Scene</span></button>
+            <button id="expand" title="Expand view"><i data-lucide="maximize"></i><span>Expand</span></button>
+          </div>
+          <div id="layerMenu" class="popup" hidden></div>
+          <div id="sceneMenu" class="popup" hidden>
+            <label for="sceneMode">Scene</label>
+            <select id="sceneMode" aria-label="Rendering mode">
               <option value="studio">Studio</option>
               <option value="engineering">Engineering</option>
               <option value="world">Real world</option>
             </select>
-            <i data-lucide="chevron-down"></i>
+            <label><input id="asphalt" type="checkbox" />Textured road</label>
+            <div class="zoom">
+              Zoom<button id="minus" title="Zoom out"><i data-lucide="minus"></i></button
+              ><button id="plus" title="Zoom in"><i data-lucide="plus"></i></button>
+            </div>
           </div>
-          <button class="float mode" id="riderView" title="Show rider" aria-pressed="false">
-            <i data-lucide="user-round"></i><span>Rider</span>
-          </button>
-          <button class="float mode" id="cutaway" title="Suspension cutaway" aria-pressed="false">
-            <i data-lucide="scan-line"></i><span>Cutaway</span>
-          </button>
-          <button id="layers" class="float">
-            <i data-lucide="layers"></i><span>Overlays</span><i data-lucide="chevron-down"></i>
-          </button>
-          <div id="layerMenu" class="popup" hidden></div>
         </div>
-        <div class="float" id="motion" hidden>
+        <button id="compare" title="Compare A and B" aria-pressed="false">
+          <i data-lucide="columns-2"></i><span>Compare</span>
+        </button>
+        <div class="glass" id="motion" hidden>
           <button
             id="magnify"
             aria-pressed="true"
@@ -71,84 +98,87 @@
           <output id="motionValue"></output>
           <button id="moment" title="Pause at this event"></button>
         </div>
-        <div class="bottom tools">
-          <div class="float transport">
-            <button id="prev" title="Step back"><i data-lucide="step-back"></i></button>
-            <button id="pause" title="Pause simulation"><i data-lucide="pause"></i></button>
-            <button id="next" title="Step forward"><i data-lucide="step-forward"></i></button>
-            <input id="scrub" aria-label="Playback position" type="range" min="0" max="0" value="0" />
-            <span id="clock">Live</span>
-            <select id="rate" title="Playback speed" aria-label="Playback speed"></select>
-          </div>
-          <div class="spacer"></div>
-          <nav class="float">
-            <button id="inspect" title="Inspect tire contact"><i data-lucide="focus"></i></button>
-            <button id="minus" title="Zoom out"><i data-lucide="minus"></i></button
-            ><button id="plus" title="Zoom in"><i data-lucide="plus"></i></button>
-          </nav>
-          <button class="float square" id="expand" title="Expand view"><i data-lucide="maximize"></i></button>
-        </div>
+        <dl id="readouts"></dl>
       </section>
-      <aside class="card" id="lesson" hidden></aside>
-      <aside class="card" id="setupPanel">
+      <nav id="rail" aria-label="Settings"></nav>
+      <aside id="setupPanel" aria-label="Settings">
         <div class="comparison" hidden>
-          <nav id="editSetup"><button>Edit A</button><button>Edit B</button></nav>
-          <button id="copy" title="Copy active setup to other side"><i data-lucide="copy"></i></button>
-          <select id="layout" aria-label="Comparison layout">
-            <option value="split">Split</option>
-            <option value="ghost">Ghost</option>
-          </select>
+          <nav id="editSetup" aria-label="Setup to edit"><button>Edit A</button><button>Edit B</button></nav>
+          <button id="copy" title="Copy this setup to the other side"><i data-lucide="copy"></i></button>
         </div>
-        <nav id="tabs">
-          <button class="active"><i data-lucide="sliders-horizontal"></i>Ride</button
-          ><button><i data-lucide="settings-2"></i>Setup</button
-          ><button><i data-lucide="disc-3"></i>Tires</button
-          ><button><i data-lucide="drafting-compass"></i>Geometry</button>
-        </nav>
         <div id="controls"></div>
         <div class="history">
+          <button id="allSettings">All settings in Bench<i data-lucide="chevron-right"></i></button>
           <span id="lastEdit"></span>
           <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><i data-lucide="undo-2"></i></button>
           <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
             <i data-lucide="redo-2"></i>
           </button>
-        </div>
-        <div class="actions">
-          <div class="select">
-            <i data-lucide="flag"></i
-            ><select id="scenario" aria-label="Scenario"></select
-            ><i data-lucide="chevron-down"></i>
-          </div>
-          <button id="runScenario" title="Run scenario"><i data-lucide="play"></i><span>Run</span></button>
+          <button id="reset" title="Reset everything to the preset" aria-label="Reset all">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
         </div>
       </aside>
-      <section class="card" id="telemetry">
-        <div class="teleTitle">
-          <div class="live"></div>
-          <strong>Live telemetry</strong><span id="speedNow"></span>
-          <button id="returnLive" hidden>Live ride</button>
+      <nav id="parts" class="glass" aria-label="Parts"></nav>
+      <div id="testbar" class="glass">
+        <div id="testPick">
+          <label for="scenario">Test this change</label>
+          <div class="select">
+            <select id="scenario" aria-label="Test"></select><i data-lucide="chevron-down"></i>
+          </div>
+        </div>
+        <button id="runScenario" class="primary" title="Run this test"><i data-lucide="play"></i><span>Run</span></button>
+      </div>
+      <button id="chooseTest" class="primary">Choose a test<i data-lucide="chevron-right"></i></button>
+      <section id="strip" class="glass" aria-label="Recording">
+        <div id="stripHead">
+          <div class="transport">
+            <button id="prev" title="Step back"><i data-lucide="step-back"></i></button>
+            <button id="pause" title="Pause simulation"><i data-lucide="pause"></i></button>
+            <button id="next" title="Step forward"><i data-lucide="step-forward"></i></button>
+            <span id="clock">Live</span>
+            <select id="rate" title="Playback speed" aria-label="Playback speed"></select>
+            <input id="scrub" aria-label="Playback position" type="range" min="0" max="0" value="0" />
+          </div>
+          <div id="jump"></div>
           <button id="result" title="Show all results" hidden></button>
+          <button id="rebase" title="Compare the next change with the current setup" hidden>Use as before</button>
           <div class="spacer"></div>
-          <button id="details">View details<i data-lucide="arrow-up-right"></i></button>
+          <select id="layout" aria-label="Comparison layout">
+            <option value="split">Split</option>
+            <option value="ghost">Ghost</option>
+          </select>
+          <button id="details" title="Telemetry and diagnosis">
+            <i data-lucide="chart-line"></i><span>All charts</span>
+          </button>
         </div>
-        <div id="stats">
-          <div class="weight">
-            <label>Weight distribution</label>
-            <div class="split">
-              <span>F <b id="fw"></b></span><span><b id="rw"></b> R</span>
-            </div>
-            <div class="bar"><div id="frontBar"></div></div>
-          </div>
-          <div class="grip">
-            <label>Grip reserve</label>
-            <div class="gaugeRow" id="gauges"></div>
-          </div>
-          <div class="metric">
-            <label>Ride height</label><strong id="live-height"></strong><small>mm</small>
-          </div>
-          <div class="metric"><label>Rake</label><strong id="live-rake"></strong><small>°</small></div>
-          <div class="metric"><label>Trail</label><strong id="live-trail"></strong><small>mm</small></div>
+        <div id="chart"></div>
+      </section>
+      <aside id="reportPanel" class="glass" aria-label="Result"></aside>
+      <aside id="diffPanel" aria-label="Differences">
+        <button data-go="bench" class="quiet"><i data-lucide="arrow-left"></i>Bench</button>
+        <div id="differences"></div>
+        <div class="diffActions">
+          <button data-edit="1">Edit B<i data-lucide="chevron-right"></i></button>
+          <button data-edit="0">Edit A<i data-lucide="chevron-right"></i></button>
+          <button id="copyBack">Copy B to A<i data-lucide="copy"></i></button>
+          <button id="saveB">Save B<i data-lucide="bookmark"></i></button>
+          <button id="keepA">Close and keep A<i data-lucide="x"></i></button>
+          <button id="keepB">Close and keep B<i data-lucide="x"></i></button>
         </div>
+      </aside>
+      <aside id="versusPanel" aria-label="Comparison"></aside>
+      <aside id="lesson" class="glass" hidden></aside>
+      <section id="testsPage" class="page" aria-label="Tests">
+        <div class="pageHead">
+          <h1>What do you want to test?</h1>
+          <div id="testsBike"></div>
+        </div>
+        <div id="gallery"></div>
+      </section>
+      <section id="lessonsPage" class="page" aria-label="Lessons">
+        <div class="pageHead"><h1>Learn one idea at a time</h1></div>
+        <div id="lessonList"></div>
       </section>
     </main>
     <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
