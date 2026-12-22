@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 // Articulated, helmeted rider in racing leathers. All lengths in mm, built in
@@ -29,13 +30,18 @@ function physical(color, o = {}) {
 function segment(parent, m, r0, r1, len, sx = 1) {
   const g = new T.Group()
   parent.add(g)
-  const geo = new T.CapsuleGeometry((r0 + r1) / 2, len, 6, 14)
+  const geo = new T.CapsuleGeometry((r0 + r1) / 2, len, 6, 24, 28)
   // Taper the capsule from r0 at the start to r1 at the end.
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i),
       t = T.MathUtils.clamp(y / len + 0.5, 0, 1),
-      k = (r0 + (r1 - r0) * t) / ((r0 + r1) / 2)
+      // Compression creases on the leather next to the flexible joints.
+      theta = Math.atan2(pos.getZ(i), pos.getX(i)),
+      crease = Math.sin(t * 46 + 2 * Math.sin(theta)) * Math.sin(t * Math.PI) ** 0.5,
+      taper = r0 + (r1 - r0) * t,
+      waist = sx < 1 ? 14 * Math.sin(Math.PI * t) : 0,
+      k = (taper - waist + 4 * crease) / ((r0 + r1) / 2)
     pos.setX(i, pos.getX(i) * k * sx)
     pos.setZ(i, pos.getZ(i) * k)
   }
@@ -63,6 +69,242 @@ function solve(a, target, l1, l2, pole, out) {
   out.copy(a).addScaledVector(_d, along).addScaledVector(_p, h)
   // Reached target clamped to limb length.
   return a.clone().addScaledVector(_d, dist)
+}
+
+// Batch within each rigid limb, retaining UVs for the leather grain.
+function batch(parent) {
+  const groups = new Map()
+  for (const o of [...parent.children]) {
+    if (!o.isMesh) continue
+    if (!groups.has(o.material)) groups.set(o.material, [])
+    const list = groups.get(o.material)
+    o.updateMatrix()
+    list.push(o.geometry.applyMatrix4(o.matrix))
+    parent.remove(o)
+  }
+  for (const [m, list] of groups) {
+    if (list.some((o) => !o.index)) {
+      for (const o of list) if (o.index) list[list.indexOf(o)] = o.toNonIndexed()
+    }
+    parent.add(new T.Mesh(mergeGeometries(list), m))
+  }
+}
+
+// Every riding style uses the same articulated suit. Build the pattern once,
+// then give each rider independent transforms, buffers and finishes.
+let pattern
+function suit(materials) {
+  if (!pattern) {
+    pattern = makePattern(materials)
+    const names = new Map(Object.entries(materials).map(([name, m]) => [m, name]))
+    pattern.root.traverse((o) => {
+      if (!o.isMesh) return
+      o.userData.finish = names.get(o.material)
+      o.material = null
+    })
+  }
+  const copies = new Map()
+  function copy(o) {
+    const node = o.clone(false)
+    copies.set(o, node)
+    if (node.isMesh) {
+      node.geometry = new T.BufferGeometry().copy(o.geometry)
+      node.material = materials[o.userData.finish]
+    }
+    for (const child of o.children) node.add(copy(child))
+    return node
+  }
+  const root = copy(pattern.root)
+  const limbs = pattern.limbs.map((l) =>
+    Object.fromEntries(Object.entries(l).map(([k, v]) => [k, copies.get(v) ?? v])),
+  )
+  return {
+    root,
+    limbs,
+    pelvis: copies.get(pattern.pelvis),
+    spine: copies.get(pattern.spine),
+    neck: copies.get(pattern.neck),
+  }
+}
+
+function makePattern({ leather, leatherDark, leatherWhite, helmetPaint, visor, slider, metal }) {
+  const root = new T.Group()
+  root.name = 'rider'
+  const pelvis = new T.Group()
+  root.add(pelvis)
+  // Pelvis and seat contact.
+  const hips = new T.Mesh(new T.SphereGeometry(1, 20, 14), leatherDark)
+  hips.scale.set(120, 95, 175)
+  pelvis.add(hips)
+  // Torso chain: spine pivots at pelvis.
+  const spine = new T.Group()
+  pelvis.add(spine)
+  const torso = segment(spine, leatherDark, 152, 187, 333, 0.81)
+  torso.position.y = 40
+  const chest = new T.Mesh(new T.SphereGeometry(1, 22, 16), leather)
+  chest.scale.set(125, 150, 195)
+  chest.position.y = 360
+  spine.add(chest)
+  const hump = new T.Mesh(new T.SphereGeometry(1, 18, 12), leatherDark)
+  hump.scale.set(70, 160, 110)
+  hump.position.set(-95, 330, 0)
+  spine.add(hump)
+  for (const z of [-1, 1]) {
+    const stripe = new T.Mesh(new RoundedBoxGeometry(14, 270, 10, 1, 4), leatherWhite)
+    stripe.position.set(123, 253, z * 37)
+    stripe.rotation.z = -0.12
+    spine.add(stripe)
+  }
+  function pad(parent, material, rx, ry, rz, x, y, z) {
+    const part = new T.Mesh(new T.SphereGeometry(1, 18, 14), material)
+    part.position.set(x, y, z)
+    part.scale.set(rx, ry, rz)
+    parent.add(part)
+    return part
+  }
+  function band(parent, material, y, r1, r2, length) {
+    const part = new T.Mesh(new T.CylinderGeometry(r2, r1, length, 20), material)
+    part.position.y = y
+    parent.add(part)
+    return part
+  }
+  for (const z of [-1, 1]) {
+    pad(spine, leather, 78, 130, 38, -27, 266, z * 147)
+    pad(spine, leatherWhite, 56, 94, 15, -42, 262, z * 174)
+    pad(spine, leatherDark, 46, 89, 13, -34, 246, z * 181)
+    pad(spine, leatherDark, 94, 89, 84, -18, 384, z * 147)
+    pad(spine, leatherWhite, 70, 56, 16, -18, 408, z * 212)
+    pad(spine, leather, 66, 53, 14, -18, 400, z * 219)
+  }
+  band(spine, leatherDark, 121, 155, 151, 35).scale.x = 0.82
+  band(spine, leather, 137, 154, 153, 6).scale.x = 0.82
+  batch(spine)
+  // Neck and helmet.
+  const neck = new T.Group()
+  neck.position.y = 480
+  spine.add(neck)
+  segment(neck, leatherDark, 55, 50, 70)
+  const head = new T.Group()
+  head.position.y = 110
+  neck.add(head)
+  // A continuous full-face shell with a projecting chin and a rolled neck seal.
+  const contour = [
+    [69, -69, 50],
+    [106, -60, 36],
+    [129, -21, 23],
+    [131, 32, 14],
+    [126, 88, 2],
+    [109, 135, 0],
+    [79, 165, -5],
+    [39, 182, -7],
+    [0, 186, -7],
+  ]
+  const section = new T.CatmullRomCurve3(contour.map((p) => new T.Vector3(...p))).getPoints(32)
+  const shell = new T.LatheGeometry(section, 48)
+  const pos = shell.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const { z } = section[i % section.length]
+    pos.setX(i, pos.getX(i) * 1.18 + z)
+  }
+  shell.computeVertexNormals()
+  head.add(new T.Mesh(shell, helmetPaint))
+  pad(head, leatherDark, 119, 24, 95, 46, -53, 0)
+  for (const [m, factor, arc] of [
+    [leatherDark, 1, 0.46],
+    [visor, 1.016, 0.44],
+  ]) {
+    const shield = new T.Mesh(
+      new T.SphereGeometry(1, 44, 16, -Math.PI * arc, Math.PI * arc, Math.PI * 0.35, Math.PI * 0.245),
+      m,
+    )
+    shield.rotation.y = Math.PI
+    shield.scale.set(169 * factor, 123 * factor, 135 * factor)
+    shield.position.set(12, 65, 0)
+    head.add(shield)
+  }
+  for (const z of [-1, 1]) {
+    for (const [m, r, d] of [
+      [leatherDark, 20, 131],
+      [metal, 11, 136],
+      [leatherDark, 6, 140],
+    ]) {
+      const pivot = new T.Mesh(new T.CylinderGeometry(r, r, 6, 24), m)
+      pivot.rotation.x = Math.PI / 2
+      pivot.position.set(39, 66, z * d)
+      head.add(pivot)
+    }
+    pad(head, leatherDark, 46, 8, 15, 34, 170, z * 41).rotation.z = -0.23
+    pad(head, leatherWhite, 61, 11, 9, -40, 29, z * 124).rotation.z = -0.42
+    pad(head, leatherDark, 51, 10, 9, -40, 39, z * 128).rotation.z = -0.42
+  }
+  pad(head, leatherDark, 17, 19, 51, 164, -6, 0)
+  for (const y of [-12, -4, 4]) pad(head, slider, 4, 2, 36, 179, y, 0)
+  const spoiler = new T.Mesh(new RoundedBoxGeometry(73, 16, 136, 2, 8), helmetPaint)
+  spoiler.position.set(-125, 94, 0)
+  spoiler.rotation.z = 0.31
+  head.add(spoiler)
+  batch(head)
+
+  // Limbs: per side upper/lower segment plus hand/foot.
+  const limbs = [-1, 1].map((side) => {
+    const upperArm = segment(root, leatherDark, 67, 51, 290),
+      forearm = segment(root, leatherDark, 53, 38, 270),
+      thigh = segment(root, leatherDark, 94, 65, 430),
+      shin = segment(root, leatherDark, 65, 50, 440)
+    band(upperArm, leather, 101, 70, 62, 107)
+    band(upperArm, leatherWhite, 163, 63, 61, 15)
+    band(upperArm, leather, 187, 59, 58, 14)
+    band(forearm, leatherWhite, 102, 53, 49, 18)
+    band(forearm, leather, 148, 49, 46, 30)
+    band(forearm, leatherDark, 227, 54, 46, 74)
+    band(thigh, leather, 231, 87, 76, 108)
+    band(thigh, leatherWhite, 295, 79, 77, 18)
+    band(shin, leatherDark, 285, 70, 59, 265)
+    band(shin, leatherWhite, 170, 71, 71, 22)
+    band(shin, leather, 206, 70, 69, 32)
+    for (const y of [265, 335, 390]) {
+      const r = 72 - (y - 150) * 0.04
+      band(shin, slider, y, r, r, 12)
+    }
+    const glove = new T.Group()
+    root.add(glove)
+    pad(glove, leatherDark, 48, 37, 48, -10, 6, 0)
+    for (let j = 0; j < 4; j++) {
+      const z = (j - 1.5) * 21
+      pad(glove, leatherDark, 16, 30, 11, 28, -1, z).rotation.z = -0.24
+      pad(glove, slider, 16, 10, 10, 19, 30, z)
+    }
+    pad(glove, leather, 30, 14, 16, -2, -18, -side * 39)
+    pad(glove, leather, 23, 9, 37, -12, 35, 0)
+    const boot = new T.Group()
+    root.add(boot)
+    function bootPart(m, x, y, z, w, h, d, r) {
+      const part = new T.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), m)
+      part.position.set(x, y, z)
+      boot.add(part)
+      return part
+    }
+    bootPart(leatherDark, 55, -22, 0, 231, 78, 105, 34)
+    bootPart(slider, 55, -56, 0, 236, 20, 108, 9)
+    bootPart(leatherDark, -21, -68, 0, 81, 12, 101, 5)
+    bootPart(metal, 140, -36, side * 46, 56, 17, 14, 6)
+    pad(boot, leather, 54, 55, 55, -16, 10, 0)
+    pad(boot, leatherDark, 81, 37, 51, 37, 16, 0).rotation.z = -0.41
+    for (const x of [51, 69, 87])
+      bootPart(slider, x, 42 - (x - 51) * 0.48, 0, 11, 14, 85, 5).rotation.z = -0.38
+    pad(boot, slider, 29, 31, 11, -10, 10, side * 51)
+    pad(boot, leatherWhite, 17, 18, 6, -10, 10, side * 60)
+    for (const part of [glove, boot, upperArm, forearm, thigh, shin]) batch(part)
+    // Knee slider and elbow armour.
+    const knee = new T.Mesh(new T.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), slider)
+    knee.scale.set(66, 27, 62)
+    root.add(knee)
+    const elbow = new T.Mesh(new T.SphereGeometry(1, 18, 12), slider)
+    elbow.scale.set(47, 43, 40)
+    root.add(elbow)
+    return { side, upperArm, forearm, thigh, shin, glove, boot, knee, elbow }
+  })
+  return { root, pelvis, spine, neck, limbs }
 }
 
 export function makeRider(p) {
@@ -108,147 +350,17 @@ export function makeRider(p) {
     iridescence: 0.6,
     iridescenceIOR: 1.4,
   })
-  const slider = physical(0xd8d8d0, { roughness: 0.6 })
+  const slider = physical(0x48494c, { roughness: 0.6 })
   const metal = new T.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.9, roughness: 0.3 })
 
-  const root = new T.Group()
-  root.name = 'rider'
-  const pelvis = new T.Group()
-  root.add(pelvis)
-  // Pelvis and seat contact.
-  const hips = new T.Mesh(new T.SphereGeometry(1, 20, 14), leatherDark)
-  hips.scale.set(120, 95, 175)
-  pelvis.add(hips)
-  // Torso chain: spine pivots at pelvis.
-  const spine = new T.Group()
-  pelvis.add(spine)
-  const torso = segment(spine, leatherDark, 152, 187, 333, 0.81)
-  torso.position.y = 40
-  const chest = new T.Mesh(new T.SphereGeometry(1, 22, 16), leather)
-  chest.scale.set(125, 150, 195)
-  chest.position.y = 360
-  spine.add(chest)
-  const hump = new T.Mesh(new T.SphereGeometry(1, 18, 12), leatherDark)
-  hump.scale.set(70, 160, 110)
-  hump.position.set(-95, 330, 0)
-  spine.add(hump)
-  for (const z of [-1, 1]) {
-    const stripe = new T.Mesh(new T.BoxGeometry(14, 300, 30), leatherWhite)
-    stripe.position.set(108, 230, z * 70)
-    stripe.rotation.z = -0.12
-    spine.add(stripe)
-  }
-  function pad(parent, material, rx, ry, rz, x, y, z) {
-    const part = new T.Mesh(new T.SphereGeometry(1, 18, 14), material)
-    part.position.set(x, y, z)
-    part.scale.set(rx, ry, rz)
-    parent.add(part)
-    return part
-  }
-  function band(parent, material, y, r1, r2, length) {
-    const part = new T.Mesh(new T.CylinderGeometry(r2, r1, length, 20), material)
-    part.position.y = y
-    parent.add(part)
-    return part
-  }
-  for (const z of [-1, 1]) {
-    pad(spine, leather, 78, 130, 38, -27, 266, z * 147)
-    pad(spine, leatherWhite, 56, 94, 15, -42, 262, z * 174)
-    pad(spine, leatherDark, 46, 89, 13, -34, 246, z * 181)
-    pad(spine, leatherDark, 110, 110, 83, -18, 383, z * 147)
-  }
-  // Neck and helmet.
-  const neck = new T.Group()
-  neck.position.y = 480
-  spine.add(neck)
-  segment(neck, leatherDark, 55, 50, 70)
-  const head = new T.Group()
-  head.position.y = 110
-  neck.add(head)
-  const shellGeo = new T.SphereGeometry(1, 32, 24)
-  const helmet = new T.Mesh(shellGeo, helmetPaint)
-  helmet.scale.set(150, 140, 128)
-  helmet.position.set(10, 50, 0)
-  head.add(helmet)
-  const chin = new T.Mesh(
-    new T.SphereGeometry(1, 24, 16, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.4),
+  const { root, pelvis, spine, neck, limbs } = suit({
+    leather,
+    leatherDark,
+    leatherWhite,
     helmetPaint,
-  )
-  chin.scale.set(141, 130, 123)
-  chin.position.set(45, 28, 0)
-  head.add(chin)
-  const visorMesh = new T.Mesh(
-    new T.SphereGeometry(1, 28, 12, -Math.PI * 0.38, Math.PI * 0.76, Math.PI * 0.32, Math.PI * 0.2),
     visor,
-  )
-  visorMesh.rotation.y = Math.PI
-  visorMesh.scale.set(158, 149, 135)
-  visorMesh.position.set(12, 50, 0)
-  head.add(visorMesh)
-  for (const z of [-1, 1]) {
-    const pivot = new T.Mesh(new T.CylinderGeometry(16, 16, 8, 16), metal)
-    pivot.rotation.x = Math.PI / 2
-    pivot.position.set(20, 55, z * 131)
-    head.add(pivot)
-  }
-  pad(head, leatherDark, 36, 22, 66, 154, 2, 0)
-  pad(head, leatherDark, 72, 16, 92, 42, 181, 0)
-  for (const z of [-1, 1]) {
-    pad(head, leatherWhite, 88, 23, 17, -32, 23, z * 119).rotation.z = -0.42
-    pad(head, leatherDark, 74, 15, 12, -37, 29, z * 124).rotation.z = -0.42
-  }
-  const spoiler = new T.Mesh(new T.BoxGeometry(80, 18, 120), helmetPaint)
-  spoiler.position.set(-140, 95, 0)
-  spoiler.rotation.z = -0.35
-  head.add(spoiler)
-  const stripe = new T.Mesh(new T.TorusGeometry(140, 7, 6, 40, Math.PI), leatherWhite)
-  stripe.rotation.x = Math.PI / 2
-  stripe.rotation.z = Math.PI / 2
-  stripe.scale.set(1, 0.95, 1)
-  stripe.position.set(5, 52, 0)
-  head.add(stripe)
-
-  // Limbs: per side upper/lower segment plus hand/foot.
-  const limbs = [-1, 1].map((side) => {
-    const upperArm = segment(root, leatherDark, 67, 51, 290),
-      forearm = segment(root, leatherDark, 53, 38, 270),
-      thigh = segment(root, leatherDark, 94, 65, 430),
-      shin = segment(root, leatherDark, 65, 50, 440)
-    band(upperArm, leather, 101, 70, 62, 107)
-    band(upperArm, leatherWhite, 163, 63, 61, 15)
-    band(upperArm, leather, 187, 59, 58, 14)
-    band(forearm, leatherWhite, 102, 53, 49, 59)
-    band(forearm, leather, 148, 49, 46, 30)
-    band(forearm, leatherDark, 227, 54, 46, 74)
-    band(thigh, leather, 231, 87, 76, 108)
-    band(thigh, leatherWhite, 295, 79, 77, 18)
-    band(shin, leatherDark, 285, 70, 59, 265)
-    band(shin, leatherWhite, 170, 71, 71, 22)
-    band(shin, leather, 206, 70, 69, 32)
-    for (const y of [265, 335, 390]) band(shin, metal, y, 67, 67, 8)
-    const glove = new T.Mesh(new T.SphereGeometry(1, 14, 10), leatherDark)
-    glove.scale.set(60, 40, 45)
-    root.add(glove)
-    const boot = new T.Group()
-    root.add(boot)
-    const bootMesh = new T.Mesh(new RoundedBoxGeometry(231, 100, 103, 3, 35), leatherDark)
-    bootMesh.position.set(55, -15, 0)
-    boot.add(bootMesh)
-    const sole = new T.Mesh(new RoundedBoxGeometry(236, 19, 108, 2, 9), leatherWhite)
-    sole.position.set(55, -57, 0)
-    boot.add(sole)
-    pad(boot, leather, 46, 44, 55, -24, 8, 0)
-    const toe = new T.Mesh(new T.CylinderGeometry(18, 18, 30, 10), metal)
-    toe.position.set(170, -30, 0)
-    boot.add(toe)
-    // Knee slider and elbow armour.
-    const knee = new T.Mesh(new T.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), slider)
-    knee.scale.set(73, 36, 79)
-    root.add(knee)
-    const elbow = new T.Mesh(new T.SphereGeometry(1, 12, 8), leatherWhite)
-    elbow.scale.set(51, 52, 55)
-    root.add(elbow)
-    return { side, upperArm, forearm, thigh, shin, glove, boot, knee, elbow }
+    slider,
+    metal,
   })
   // Reuse scratch vectors to keep per-frame updates allocation-light.
   const v = () => new T.Vector3()
@@ -269,7 +381,9 @@ export function makeRider(p) {
     pelvis.position.set(s.hip[0] + shift, seatY + s.hip[1] - t * 15 - Math.abs(hz) * 0.12, hz)
     // Hanging off rolls the hips and lowers the inside shoulder toward the apex.
     pelvis.rotation.set(hz * 0.0012, 0, 0)
-    const lean = (s.lean + t * (78 - s.lean)) * T.MathUtils.DEG2RAD
+    const reach = Math.max(...grips.map((g) => g.x)) - pelvis.position.x
+    const inclination = Math.asin(T.MathUtils.clamp((reach - 505) / 400, 0, 0.92))
+    const lean = Math.max(inclination, (s.lean + t * (78 - s.lean)) * T.MathUtils.DEG2RAD)
     spine.rotation.set(hz * 0.0009, 0, -lean)
     neck.rotation.z = lean * 0.78 - 0.025
     neck.rotation.x = hz * 0.0011
@@ -294,6 +408,7 @@ export function makeRider(p) {
       l.elbow.position.copy(joint)
       l.elbow.position.z += z * 22
       l.glove.position.copy(hand)
+      l.glove.rotation.y = Math.atan2(grips[1].x - grips[0].x, grips[1].z - grips[0].z) - 0.4 * z
       // Legs: knees forward and out (more out when hanging to that side).
       const peg = tmp.set(s.peg[0] + shift * 0.2, s.peg[1], z * Math.max(221, s.peg[2]))
       up.set(1, 0.25, z * (0.5 + Math.max(0, hz * z) / 120))
