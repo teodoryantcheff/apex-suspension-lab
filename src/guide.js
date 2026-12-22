@@ -60,7 +60,7 @@ const chapters = [
     <h2>Inspect the motion</h2>
     <p>Drag to orbit. Scroll or pinch to zoom, or use the buttons in the <b>Scene</b> menu. Pick <b>Side</b> for pitch or <b>Front</b> and <b>Rear</b> for lean. <b>Contact</b> cycles through front tire, rear tire and full bike. Expand the view for more room and press Escape to return.</p>
     <h3>Scene and cutaway</h3>
-    <p>The sun button switches between <b>Studio</b>, <b>Engineering</b> and <b>Real world</b>. <b>Textured road</b> changes the appearance only. Toggle <b>Rider</b> to see body movement. Open <b>Cutaway</b> and choose <b>Fork</b> or <b>Shock</b> to follow displacement, oil flow, pressure, valve opening and temperature.</p>
+    <p>The sun button switches between <b>Studio</b>, <b>Engineering</b> and <b>Real world</b>. The real world follows the road surface: an evening track, an overcast one in the wet, or a dirt field. <b>Textured road</b> changes the appearance only. Toggle <b>Rider</b> to see body movement. Open <b>Cutaway</b> and choose <b>Fork</b> or <b>Shock</b> to follow displacement, oil flow, pressure, valve opening and temperature.</p>
     <h3>Read the overlays</h3>
     <p><b>Suspension travel</b> measures wheel movement from full extension, including sag. It appears in Bench and lessons. Turn on contact patches, lean angle or path and heading to follow a turn.</p>
     <p><b>Force vectors</b> show vertical load in green, drive or braking in orange and cornering in blue.</p>

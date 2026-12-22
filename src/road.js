@@ -35,7 +35,7 @@ export function makeRoad(scene) {
         roadPos=(modelMatrix*vec4(transformed,1.)).xz+vec2(roadShift,0.);`,
       )
     shader.fragmentShader =
-      `uniform sampler2D grain;uniform float marking,wet,streak,drawing,dim;varying vec2 roadPos;
+      `uniform sampler2D grain;uniform float marking,wet,streak,drawing,dim,roadShift;varying vec2 roadPos;
       // Travel during the exposure smears the surface along the road.
       vec4 stones(vec2 p,float size){vec2 dx=dFdx(p),dy=dFdy(p);dx.x+=streak;return textureGrad(grain,p/size,dx/size,dy/size);}
       float ruled(vec2 uv){vec2 w=fwidth(uv),l=abs(fract(uv-.5)-.5)/w;
@@ -102,6 +102,10 @@ export function makeRoad(scene) {
         .replace(
           '#include <opaque_fragment>',
           `outgoingLight=outgoingLight*dim+drawing*vec3(.1,.18,.32)*max(ruled(roadPos/100.)*.2,ruled(roadPos/500.)*.55);
+          #ifndef OPAQUE
+          // The far road gives way to the photographed one.
+          diffuseColor.a*=1.-smoothstep(16000.,42000.,length(roadPos-vec2(roadShift,0.)));
+          #endif
           #include <opaque_fragment>`,
         )
         .replace('void main() {', 'void main() {\nfloat roadBand=0.,roadWet=0.;vec2 roadTilt=vec2(0.);')
@@ -123,10 +127,10 @@ export function makeRoad(scene) {
   // A flat continuation for the outdoor view so the road reaches the horizon.
   const apronGeo = new T.PlaneGeometry(90000, width, 1, 1).rotateX(-Math.PI / 2)
   apronGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(12), 3))
-  const apronMat = surface({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 })
+  const apronMat = surface({ transparent: true, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 })
   const apron = new T.Mesh(apronGeo, apronMat)
   apron.position.y = -7
-  apron.renderOrder = 4
+  apron.renderOrder = -4
   apron.receiveShadow = true
   apron.visible = false
   scene.add(apron)
@@ -146,7 +150,7 @@ export function makeRoad(scene) {
     uniforms.wet.value = code === 1 ? 1 : 0
     uniforms.streak.value = Math.min(320, Math.abs(s.speed || 0) * 8)
     uniforms.drawing.value = +drawing
-    uniforms.dim.value = drawing ? 0.09 : outdoor ? 1 : dirt ? 0.2 : 0.26
+    uniforms.dim.value = drawing ? 0.09 : outdoor ? (dirt ? 0.8 : 0.6) : dirt ? 0.2 : 0.26
     const offset = Math.round(distance / 32) * 32
     mesh.position.x = offset - distance
     for (let i = 0; i <= n; i++) {

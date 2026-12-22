@@ -161,7 +161,9 @@ function patch(shader, kind) {
               `{vec3 across=normalize(vSpoke)*.42;
               radiance=.4*radiance
                 +.3*getIBLRadiance(geometryViewDir,normalize(normal+across),material.roughness)
-                +.3*getIBLRadiance(geometryViewDir,normalize(normal-across),material.roughness);}`
+                +.3*getIBLRadiance(geometryViewDir,normalize(normal-across),material.roughness);
+              // A leaned disc faces the studio floor, which returns a little light.
+              if(nearby>0.)radiance+=vec3(.105,.1,.095);}`
             : ''
         }
         {

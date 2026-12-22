@@ -2,7 +2,7 @@ import { lessons, checkpoints } from './lessons.js'
 import { compute } from './compute.js'
 import { preset } from './physics.js'
 import './classroom.css'
-const pictures = import.meta.glob('../assets/tests/*.webp', { eager: true, import: 'default' })
+const pictures = import.meta.glob('../assets/tests/*.webp', { eager: true, query: '?inline', import: 'default' })
 // What each lesson teaches, by course.
 const takeaways = {
   counter: 'Why the bars first turn away from the bend',

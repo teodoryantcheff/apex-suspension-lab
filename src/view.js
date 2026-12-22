@@ -35,7 +35,7 @@ export function createView(host, onOrbit, invalidate) {
   controls.addEventListener('change', invalidate)
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.localClippingEnabled = true
-  const scenery = makeScenery(scene, renderer)
+  const scenery = makeScenery(scene, renderer, invalidate)
   scene.environment = scenery.studioEnv
   scene.environmentIntensity = 0.46
   const key = new T.DirectionalLight(0xfff4e6, 2)

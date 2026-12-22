@@ -263,3 +263,12 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Poly Haven
+==========
+
+The outdoor scenes use reduced versions of two panoramas from Poly Haven,
+"Zwartkops Straight Sunset" and "Dirt Bike Track 01", released under CC0 1.0
+Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+https://polyhaven.com/a/zwartkops_straight_sunset
+https://polyhaven.com/a/dirt_bike_track_01
