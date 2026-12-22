@@ -1,0 +1,354 @@
+.rp {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--ink);
+}
+.rp [hidden] {
+  display: none !important;
+}
+.rp-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
+  /* Room for focus rings and slider handles inside the scroll area. */
+  margin: 0 -8px;
+  padding: 0 8px 12px;
+  /* A soft edge shows that there is more to scroll to. */
+  mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
+}
+.rp h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 570;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.rp-verdict p,
+.rp-versus > p {
+  margin: 7px 0 18px;
+  color: var(--soft);
+  font-size: 14.5px;
+  text-wrap: pretty;
+}
+.rp table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.rp th,
+.rp td {
+  padding: 0 0 11px;
+  text-align: right;
+  vertical-align: baseline;
+}
+.rp th {
+  font-weight: 500;
+}
+.rp th:first-child {
+  text-align: left;
+}
+.rp td,
+.rp th + th {
+  padding-left: 14px;
+}
+.rp thead th {
+  color: var(--muted);
+}
+.rp thead th:last-child:not(:nth-child(2)) {
+  color: var(--accent-text);
+}
+.rp td {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rp td:last-child {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 620;
+}
+.rp small {
+  margin-left: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.rp td.rp-phrase {
+  max-width: 96px;
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: normal;
+}
+.rp .rp-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.rp-rest {
+  display: none;
+}
+.rp-open .rp-rest {
+  display: table-row-group;
+}
+.rp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+  font: inherit;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.rp-link:hover {
+  color: var(--ink);
+}
+.rp-all {
+  gap: 5px;
+  margin-top: -6px;
+  color: var(--muted);
+}
+.rp-open .rp-all .rp-icon {
+  transform: rotate(180deg);
+}
+.rp-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rp-note {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.rp-note b {
+  display: block;
+  font-weight: 600;
+}
+.rp-note span {
+  color: var(--muted);
+}
+.rp-settings {
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.rp-list {
+  display: grid;
+  gap: 13px;
+}
+.rp-list:not(:empty) {
+  margin-bottom: 10px;
+}
+.rp-set {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 9px 12px;
+  align-items: baseline;
+  font-size: 15px;
+}
+.rp-set output {
+  font-weight: 650;
+}
+.rp-choice output {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.rp-slide {
+  position: relative;
+  grid-column: 1 / -1;
+  display: block;
+  height: 14px;
+}
+.rp-slide i {
+  position: absolute;
+  /* The handle is 14 px wide, so its center travels 14 px less than the track. */
+  left: calc(7px + var(--at) * (100% - 14px));
+  top: 0;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: var(--ink);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.rp-slide input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.rp-slide input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--p), var(--track) 0);
+}
+.rp-slide input::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--p), var(--track) 0);
+}
+.rp-slide input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.rp-slide input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.rp-details {
+  display: flex;
+  color: var(--muted);
+}
+.rp-actions {
+  display: flex;
+  gap: 10px;
+  padding-top: 14px;
+}
+.rp-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rp-run {
+  flex: 1;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650 !important;
+}
+.rp-run:hover:not([aria-disabled='true']) {
+  filter: brightness(1.08);
+}
+.rp-run[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress !important;
+}
+.rp-compare {
+  background: var(--active);
+  color: var(--ink);
+}
+.rp-compare:hover {
+  background: var(--track);
+}
+.rp button:focus-visible,
+.rp input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.rp-slide input:focus-visible {
+  border-radius: 6px;
+}
+/* The numbers belong to the run before the latest edit. */
+.rp-stale .rp-verdict,
+.rp-stale table,
+.rp-stale .rp-note,
+.rp-stale.rp-versus > p {
+  opacity: 0.5;
+}
+
+.rp-versus {
+  height: auto;
+}
+.rp-versus h2 {
+  font-size: 20px;
+}
+.rp-versus table {
+  font-size: 14.5px;
+}
+.rp-versus thead th {
+  padding-bottom: 8px;
+  font-size: 13px;
+}
+.rp-versus tbody th,
+.rp-versus td {
+  padding-top: 11px;
+}
+.rp-versus tr {
+  border-bottom: 1px solid var(--line);
+}
+.rp-versus td,
+.rp-versus td:last-child {
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.rp-versus .rp-note {
+  margin-top: 20px;
+}
+
+.df {
+  color: var(--ink);
+  font-size: 14.5px;
+}
+.df h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.df h4 {
+  margin: 0 0 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.df dl {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 20px;
+}
+.df dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 9px;
+  margin: 3px 0 0;
+}
+.df dd span,
+.df p {
+  color: var(--muted);
+}
+.df dd .rp-icon {
+  color: var(--muted);
+}
+.df dd b {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.df p {
+  margin: 0;
+}
