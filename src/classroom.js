@@ -52,7 +52,7 @@ function plot(metric, frames, reference) {
  <polyline class="ls-now" points="${path(current)}"/>
  <g><path d="M0 0V67"/><path class="ls-dot"/><path class="ls-dot"/></g></svg></div>`
 }
-export function showLesson(host, experiment, active, { seek, select, leave, start }) {
+export function showLesson(host, experiment, active, { seek, select, leave, list, start }) {
   const { lesson, tracks, index } = experiment
   const frames = tracks[active],
     steps = checkpoints(lesson, frames),
@@ -70,7 +70,7 @@ export function showLesson(host, experiment, active, { seek, select, leave, star
  </div><div class="ls-bottom"><button class="ls-replay">Replay</button><button class="ls-next">${index + 1 === lessons.length ? 'Finish lessons' : 'Next lesson →'}</button></div>`
   const $ = (sel) => host.querySelector(sel)
   $('.ls-exit').onclick = leave
-  $('.ls-index').onclick = () => document.querySelector('#lessons').click()
+  $('.ls-index').onclick = list
   $('.ls-next').onclick = () => (index + 1 === lessons.length ? leave() : start(index + 1))
   $('.ls-replay').onclick = () => select(active, true)
   host.querySelectorAll('nav button').forEach(

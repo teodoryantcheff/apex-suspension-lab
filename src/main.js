@@ -122,7 +122,8 @@ let screen = '',
   group = 0,
   section = 'chassis',
   benchShot = 'Side',
-  shot = '3D'
+  shot = '3D',
+  lastView = 'ride'
 const small = matchMedia('(max-width: 860px)')
 const hasCanvas = () => !pages.includes(screen)
 
@@ -167,8 +168,11 @@ function place(selector, host, first = false) {
 function show(next) {
   const from = screen
   if (from === next) return
-  if (labSession && next !== 'lesson') exitLesson(false)
+  if (labSession && next !== 'lesson') exitLesson()
   settle()
+  // Leaving the lessons cancels one that is still being prepared.
+  if (from === 'lessons') lessonToken++
+  if (from && from !== 'lesson' && !pages.includes(from)) lastView = from
   // Rides are live. What was tested last becomes the "before" of the next test.
   if (['ride', 'part'].includes(next) && (player.course || request)) {
     if (!b) adopt()
@@ -850,7 +854,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if ($dialog.open || closePopups()) return
     if (document.body.classList.contains('big')) $('#expand').click()
-    else if (labSession) exitLesson()
+    else if (labSession) exitLesson('lessons')
     else if (screen === 'part') show('ride')
   }
 })
@@ -1334,7 +1338,7 @@ let lessonRun = null,
   updateLesson = null
 function drawLessons() {
   if ($('#catalog')) return
-  $('#lessonList').innerHTML = catalog()
+  $('#lessonsPage').innerHTML = catalog()
   for (const btn of all('[data-lesson]')) btn.onclick = () => startLesson(+btn.dataset.lesson)
   refresh()
 }
@@ -1351,8 +1355,7 @@ async function startLesson(index) {
     if (token === lessonToken) toast('The lesson could not be prepared. Try again.')
   }
   button?.removeAttribute('aria-busy')
-  // Leaving the lessons cancels one that is still being prepared.
-  if (!prepared || token !== lessonToken || !['lessons', 'lesson'].includes(screen)) return
+  if (!prepared || token !== lessonToken) return
   if (!labSession) {
     dragging = false
     settle()
@@ -1373,7 +1376,7 @@ async function startLesson(index) {
   selectPass(0, true)
   view.build(a)
   show('lesson')
-  setCamera(lesson.camera)
+  setCamera(lesson.camera, false)
   if (small.matches) window.scrollTo(0, 0)
 }
 function selectPass(i, replay) {
@@ -1392,13 +1395,15 @@ function selectPass(i, replay) {
   updateLesson = showLesson(panel, lessonRun, i, {
     seek,
     select: selectPass,
-    leave: () => exitLesson(),
+    leave: () => exitLesson(lastView),
+    list: () => exitLesson('lessons'),
     start: startLesson,
   })
   if (!replay) panel.querySelector('.ls-body').scrollTop = scroll
   dirty = true
 }
-function exitLesson(back = true) {
+// Restore the ride and setups from before the lesson.
+function exitLesson(next) {
   if (!labSession) return
   lessonToken++
   const { overlays, request: pending } = labSession
@@ -1414,7 +1419,7 @@ function exitLesson(back = true) {
   $('#lesson').hidden = true
   view.build(a)
   if (pending) run(pending.course, pending.keep)
-  if (back) show('lessons')
+  if (next) show(next)
 }
 
 // ---- Start ---------------------------------------------------------------
@@ -1438,7 +1443,7 @@ function openLink() {
   }
   if (!session) return toast('This setup link is incomplete or damaged.')
   if ($dialog.open) $dialog.close()
-  if (labSession) exitLesson(false)
+  if (labSession) exitLesson()
   settle()
   openSession(session)
   show(b ? 'compare' : 'ride')

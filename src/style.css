@@ -462,6 +462,20 @@ input[type='checkbox'] {
   display: none;
 }
 
+/* Damper cutaway, clear of the name and the view controls */
+#sectionView {
+  left: 36px;
+  top: 220px;
+}
+[data-screen='result'] #sectionView {
+  left: 330px;
+  top: 88px;
+}
+:is([data-screen='bench'], [data-screen='compare']) #sectionView {
+  left: 16px;
+  top: 68px;
+}
+
 /* Part labels */
 [data-screen='ride'] #callouts {
   display: block;
@@ -1103,7 +1117,11 @@ input[type='range']:disabled {
 #scrub {
   display: none;
   flex: 1;
+  min-width: 60px;
   margin: 0 6px;
+}
+[data-screen='lesson'] #stripHead > .spacer {
+  display: none;
 }
 [data-screen='lesson'] #scrub {
   display: block;
@@ -1248,6 +1266,9 @@ input[type='range']:disabled {
   overflow: auto;
   padding: 20px 36px 36px;
   background: var(--bg);
+}
+[data-screen='lessons'] #lessonsPage {
+  padding: 0;
 }
 :is([data-screen='tests'], [data-screen='lessons']) :is(#stage, #lesson) {
   visibility: hidden;
@@ -1594,6 +1615,10 @@ dialog::backdrop {
     height: 34px;
     padding: 0;
     border-radius: 8px;
+  }
+  #stage #sectionView {
+    left: 8px;
+    top: 46px;
   }
   .popup {
     right: 0 !important;

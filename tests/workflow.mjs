@@ -172,6 +172,7 @@ async function live() {
 
 async function sharing() {
   const page = await open()
+  await go(page, 'bench')
   await section(page, 'fork')
   await slide(page, 'fk', 23.5)
   await edited(page, '23.5')
