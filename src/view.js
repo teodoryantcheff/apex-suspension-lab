@@ -3,15 +3,24 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { makeRoad } from './road.js'
 import { makeBike } from './model.js'
 import { makeScenery } from './scenery.js'
+import { makeStudio } from './studio.js'
 import { shots, flight } from './cameras.js'
+import { makePaint, surroundings } from './materials.js'
 
 export function createView(host, onOrbit, invalidate) {
-  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
+  const renderer = new T.WebGLRenderer({ antialias: true })
   const canvas = renderer.domElement
   host.prepend(canvas)
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  // Software rendering gets plainer shaders and skips the depth pass below,
+  // because there the number of triangles sets the pace.
+  const gl = renderer.getContext(),
+    info = gl.getExtension('WEBGL_debug_renderer_info')
+  const software = /swiftshader|llvmpipe|software/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '')
+  if (software) surroundings.grain.value.anisotropy = 1
+  const pixelRatio = Math.min(window.devicePixelRatio, 2)
+  renderer.setPixelRatio(pixelRatio)
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(26, 1, 25, 40000)
+    camera = new T.PerspectiveCamera(26, 1, 25, 100000)
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.enableDamping = true
@@ -29,8 +38,7 @@ export function createView(host, onOrbit, invalidate) {
   const scenery = makeScenery(scene, renderer)
   scene.environment = scenery.studioEnv
   scene.environmentIntensity = 0.46
-  const key = new T.DirectionalLight(0xfffefa, 2.1)
-  key.position.set(-1400, 3200, 1750)
+  const key = new T.DirectionalLight(0xfff4e6, 2)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   key.castShadow = true
@@ -48,49 +56,21 @@ export function createView(host, onOrbit, invalidate) {
   key.shadow.mapSize.set(1536, 1536)
   key.shadow.normalBias = 3
   key.shadow.bias = -0.0002
-  key.shadow.radius = 3
-  const back = new T.DirectionalLight(0xe5f1ff, 1.8)
-  back.position.set(1, 3, -4)
+  const back = new T.DirectionalLight(0xe5f1ff, 1)
   scene.add(key, back)
-  const floor = new T.Mesh(
-    new T.PlaneGeometry(23000, 23000),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { offset: { value: 0 }, blueprint: { value: 0 } },
-      vertexShader: `varying vec2 world;
-    void main(){world=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 world;
-    uniform float offset,blueprint;
-    float lines(vec2 uv){vec2 l=abs(fract(uv-.5)-.5)/fwidth(uv);return 1.-min(1.,min(l.x,l.y));}
-    void main(){
-      vec2 p=world+vec2(offset,0.);
-      float fade=1.-smoothstep(600.,4500.,length(world*vec2(1.,1.5)));
-      if(blueprint>.5){
-        // 100 mm minor and 500 mm major grid with a bold centre datum.
-        float minor=lines(p/100.)*.22,major=lines(p/500.)*.55;
-        float datum=1.-smoothstep(0.,2.*fwidth(world.y),abs(world.y));
-        float fadeB=1.-smoothstep(1500.,7000.,length(world*vec2(1.,1.3)));
-        gl_FragColor=vec4(.16,.39,.72,max(max(minor,major),datum*.8)*fadeB);
-        return;
-      }
-      float a=lines(p/295.)*.19*fade;
-      gl_FragColor=vec4(.45,.49,.55,a);
-    }`,
-    }),
-  )
-  floor.rotation.x = -Math.PI / 2
-  scene.add(floor)
+  const studio = makeStudio(scene, key, software)
+  const { floor } = studio
+  // Soft contact shading on roads. The studio floor has its own.
   function shadow(w, h, o) {
     const c = document.createElement('canvas')
-    c.width = c.height = 256
+    c.width = c.height = 128
     const ctx = c.getContext('2d'),
-      grad = ctx.createRadialGradient(128, 128, 0, 128, 128, 128)
-    grad.addColorStop(0, 'rgba(16,18,24,1)')
-    grad.addColorStop(0.47, 'rgba(22,24,31,.45)')
-    grad.addColorStop(1, 'rgba(33,38,47,0)')
+      grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+    grad.addColorStop(0, 'rgba(4,5,7,1)')
+    grad.addColorStop(0.45, 'rgba(4,5,7,.46)')
+    grad.addColorStop(1, 'rgba(4,5,7,0)')
     ctx.fillStyle = grad
-    ctx.fillRect(0, 0, 256, 256)
+    ctx.fillRect(0, 0, 128, 128)
     const plane = new T.Mesh(
       new T.PlaneGeometry(w, h),
       new T.MeshBasicMaterial({
@@ -105,9 +85,8 @@ export function createView(host, onOrbit, invalidate) {
     scene.add(plane)
     return plane
   }
-  const shade = shadow(3080, 920, 0.34),
-    shade2 = shadow(1870, 630, 0.32)
-  const contacts = [0, 1].map(() => [shadow(775, 302, 0.42), shadow(362, 166, 0.82)])
+  const shade = shadow(2500, 900, 0.6)
+  const contacts = [0, 1].map(() => [shadow(700, 290, 0.5), shadow(362, 166, 0.85)])
   const bumpGeometry = new T.PlaneGeometry(1, 1100, 60, 1)
   bumpGeometry.rotateX(-Math.PI / 2)
   const attr = bumpGeometry.attributes.position
@@ -118,7 +97,7 @@ export function createView(host, onOrbit, invalidate) {
   bumpGeometry.computeVertexNormals()
   const obstacle = new T.Mesh(
     bumpGeometry,
-    new T.MeshStandardMaterial({ color: 0x747981, roughness: 0.7, side: T.DoubleSide }),
+    new T.MeshLambertMaterial({ color: 0x17130f, side: T.DoubleSide }),
   )
   scene.add(obstacle)
   const road = makeRoad(scene)
@@ -186,11 +165,46 @@ export function createView(host, onOrbit, invalidate) {
   }
   new ResizeObserver(resize).observe(host)
   resize()
+  // Shadow map size and share of the pixel ratio. Step down when frames stay
+  // slow. Going back up would show, so a level holds until the scene mode
+  // changes. The last level is for software rendering only.
+  const levels = [
+    [1536, 1],
+    [1024, 1],
+    [1024, 0.85],
+    [1024, 0.7],
+    [512, 0.55],
+  ]
+  const best = software ? levels.length - 1 : 0
+  let level = 0,
+    lastRender = 0,
+    slow = 0
+  function setLevel(next) {
+    level = next
+    slow = 0
+    const [shadowSize, scale] = levels[level]
+    if (key.shadow.mapSize.x !== shadowSize) {
+      key.shadow.mapSize.set(shadowSize, shadowSize)
+      previousPose = ''
+    }
+    // The caller draws right away, so the resized canvas never shows empty.
+    if (renderer.getPixelRatio() !== pixelRatio * scale) renderer.setPixelRatio(pixelRatio * scale)
+  }
+  function pace() {
+    const now = performance.now(),
+      gap = now - lastRender
+    lastRender = now
+    // A longer gap is a pause, not a slow frame.
+    if (gap > 400) slow = 0
+    else slow = Math.max(0, slow + (gap > 36 ? 1 : -2))
+    if (slow > 45 && level < levels.length - 2) setLevel(level + 1)
+  }
   function render(sim, reference, options) {
+    pace()
     const look = ['studio', 'engineering', 'world'].includes(options.mode) ? options.mode : 'studio'
     if (scenery.apply(look, { key, back })) {
-      floor.material.uniforms.blueprint.value = look === 'engineering' ? 1 : 0
       previousPose = ''
+      setLevel(best)
     }
     options = { ...options, engineering: look === 'engineering' }
     const next = reference ? options.layout : 'single'
@@ -211,6 +225,10 @@ export function createView(host, onOrbit, invalidate) {
     bike.display?.({ ...options, ghost: false })
     if (reference) {
       second.display?.({ ...options, ghost: !split })
+      // Where both bikes coincide, the ghost loses instead of flickering.
+      second.root.traverse((o) => {
+        if (o.isMesh) Object.assign(o.material, { polygonOffset: !split, polygonOffsetFactor: 3, polygonOffsetUnits: 30 })
+      })
       if (!split) second.move(reference)
     }
     const a = pass(sim, bike, options)
@@ -246,18 +264,20 @@ export function createView(host, onOrbit, invalidate) {
       blueprint = scenery.mode === 'engineering'
     const textured =
       outdoor || options.road || sim.p.road > 0 || ['curbs', 'jump', 'wash', 'rocks'].includes(sim.course)
-    road(sim, textured, outdoor)
+    road(sim, textured, outdoor, blueprint)
     const roadCode = ['jump', 'rocks'].includes(sim.course) ? 3 : sim.course === 'wash' ? 4 : sim.p.road
     scenery.update(sim, roadCode, sim.course, camera.position.z)
-    floor.visible = !textured || blueprint
-    floor.position.y = textured ? 3 : 0
+    studio.show(!outdoor, !outdoor, blueprint)
+    floor.position.y = textured ? -36 : 0
     obstacle.visible = !textured && Math.abs(sim.obstacle - sim.distance) < 4000
     if (obstacle.visible) {
       obstacle.position.x = sim.obstacle - sim.distance
       obstacle.scale.set(Math.max(800, sim.p.bump * 22), sim.p.bump, 1)
     }
     const { front, rear } = points
-    shade.position.z = shade2.position.z = points.cg.z * 0.83
+    shade.position.z = points.cg.z * 0.6
+    shade.position.y = Math.min(sim.f.road, sim.r.road) + 2
+    shade.visible = textured
     const patches = [front, rear].map((v, i) => {
       const w = i ? sim.r : sim.f
       const pt = v.clone()
@@ -265,14 +285,14 @@ export function createView(host, onOrbit, invalidate) {
       pt.y = w.road
       for (const s of contacts[i]) {
         s.position.y = w.road + 1
-        s.visible = w.normal > 1
+        s.visible = w.normal > 1 && textured
         s.position.x = pt.x
         s.position.z = pt.z
         s.scale.x = Math.max(0.5, Math.min(1.35, Math.sqrt(w.load * 2)))
       }
       return pt
     })
-    floor.material.uniforms.offset.value = blueprint ? sim.roll % 500 : sim.roll % 295
+    if (floor.visible) studio.place(sim, patches, points, model.root.userData.paint)
     // Spinning wheels need no new shadow pass while the chassis is steady.
     const pose = [
       sim.lean * 4,
@@ -296,9 +316,12 @@ export function createView(host, onOrbit, invalidate) {
     ]
       .map(Math.round)
       .join('/')
-    renderer.shadowMap.needsUpdate = previousPose !== pose || layout !== 'single' || textured
+    if (previousPose !== pose || layout !== 'single') {
+      if (floor.visible) studio.castShadows(renderer)
+      else renderer.shadowMap.needsUpdate = true
+    }
     previousPose = pose
-    renderer.render(scene, camera)
+    draw(model)
     const projection = new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     const projectPoint = (v) => {
       const a = v.clone().applyMatrix4(projection)
@@ -306,8 +329,36 @@ export function createView(host, onOrbit, invalidate) {
     }
     return { points, patches, project: projectPoint, W, H, inspect }
   }
+  // Lay down the depth of the opaque parts first. The machine is dozens of
+  // layers deep, and this way only the front one is lit.
+  const depthOnly = new T.MeshBasicMaterial({
+    colorWrite: false,
+    side: T.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 4,
+  })
+  const DEPTH_LAYER = 3
+  function draw(model) {
+    if (software) return renderer.render(scene, camera)
+    model.root.traverse((o) => {
+      const m = o.material
+      // Skip shaders that move vertices, such as the flattened tires.
+      if (!m || m.transparent || m.clippingPlanes || m.extraKey) o.layers.disable(DEPTH_LAYER)
+      else o.layers.enable(DEPTH_LAYER)
+    })
+    scene.overrideMaterial = depthOnly
+    camera.layers.set(DEPTH_LAYER)
+    renderer.render(scene, camera)
+    scene.overrideMaterial = null
+    camera.layers.set(0)
+    renderer.autoClear = false
+    renderer.render(scene, camera)
+    renderer.autoClear = true
+  }
   function build(p) {
     const model = makeBike(scene, p)
+    model.root.userData.paint = makePaint(p.name).color
     model.root.traverse((o) => {
       if (o.isMesh && !o.material.transparent) {
         o.castShadow = true
