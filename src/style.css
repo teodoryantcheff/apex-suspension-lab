@@ -516,16 +516,16 @@ dl,
 dd {
   margin: 0;
 }
-dt {
+:is(#readouts, .side) dt {
   font-size: 14px;
   color: var(--soft);
 }
-dd b {
+:is(#readouts, .side) dd b {
   font-size: 22px;
   font-weight: 560;
   letter-spacing: -0.01em;
 }
-dd small {
+:is(#readouts, .side) dd small {
   margin-left: 4px;
   font-size: 14px;
   color: var(--muted);
@@ -1066,6 +1066,7 @@ input[type='range']:disabled {
   font-weight: 620;
   font-size: 15px;
   max-width: 170px;
+  field-sizing: content;
 }
 #stripHead .primary {
   height: 38px;
@@ -1100,6 +1101,9 @@ input[type='range']:disabled {
   font-size: 15px;
   font-weight: 600;
 }
+#rate {
+  field-sizing: content;
+}
 #rate,
 #layout {
   height: 32px;
@@ -1108,6 +1112,13 @@ input[type='range']:disabled {
   background: none;
   color: var(--muted);
   font-size: 14px;
+}
+#stripHead > .tl-pick,
+#stripHead > .tl-pick + .tl-tabs {
+  margin-left: 0;
+}
+:is([data-screen='ride'], [data-screen='lesson']) #stripHead > :is(.tl-pick, .tl-tabs) {
+  display: none;
 }
 #layout {
   background: var(--hover);
@@ -1170,8 +1181,50 @@ input[type='range']:disabled {
 #result.stale {
   opacity: 0.45;
 }
+[data-screen='result'] #details span {
+  display: none;
+}
+@media (min-width: 861px) {
+  /* Bench: the test on the first row, its chart on the second. */
+  [data-screen='bench'] #stripHead {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  [data-screen='bench'] #stripHead > .spacer {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  [data-screen='bench'] #jump {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  [data-screen='bench'] #runScenario {
+    margin-left: auto;
+  }
+  [data-screen='bench'] #stripHead > :is(.tl-pick, #rebase, #layout, #details) {
+    order: 2;
+  }
+  [data-screen='bench'] #stripHead > .tl-tabs {
+    order: 1;
+    margin: 0 auto 0 -10px;
+  }
+}
+@media (max-width: 1700px) {
+  [data-screen='compare'] #details span,
+  [data-screen='bench'] #result {
+    display: none;
+  }
+}
 @media (max-width: 1480px) {
-  :is([data-screen='bench'], [data-screen='result']) #details span,
+  [data-screen='bench'] #details span {
+    display: none;
+  }
+  [data-screen='result'] #jump button,
+  [data-screen='result'] .tl-tabs button {
+    padding: 0 9px;
+    font-size: 13.5px;
+  }
+  [data-screen='compare'] #jump,
   [data-screen='bench'] :is(#jump, #result) {
     display: none;
   }
@@ -1186,8 +1239,7 @@ input[type='range']:disabled {
   top: 88px;
   width: 372px;
   max-height: calc(100% - 88px - 298px);
-  overflow: auto;
-  scrollbar-width: thin;
+  padding: 22px 26px;
 }
 
 /* Comparison */
@@ -1207,6 +1259,7 @@ input[type='range']:disabled {
 }
 [data-screen='compare'] #versusPanel {
   grid-area: 1 / 3;
+  padding: 20px 24px;
   border-left: 1px solid var(--line);
 }
 #diffPanel button {
@@ -1273,12 +1326,30 @@ input[type='range']:disabled {
 :is([data-screen='tests'], [data-screen='lessons']) :is(#stage, #lesson) {
   visibility: hidden;
 }
-.pageHead {
+[data-screen='tests'] #testsPage {
+  padding: 12px 36px 0;
+}
+#testFoot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  position: sticky;
+  bottom: 0;
+  margin-top: 26px;
+  padding: 18px 0 32px;
+  background: linear-gradient(#0000, var(--bg) 16px);
+}
+#testInfo {
+  flex: 1;
+  min-width: 0;
+  color: var(--soft);
+  font-size: 15px;
+}
+#testInfo b {
+  display: block;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
 }
 [data-screen='lesson'] #lesson {
   position: absolute;
@@ -1478,17 +1549,26 @@ dialog::backdrop {
 @media (min-width: 861px) and (max-height: 800px) {
   [data-screen='bench'] main,
   [data-screen='compare'] main {
-    grid-template-rows: minmax(0, 1fr) 214px;
+    grid-template-rows: minmax(0, 1fr) 226px;
   }
   [data-screen='result'] #strip {
-    height: 216px;
-    bottom: 18px;
+    height: 192px;
+    padding-top: 8px;
+    bottom: 16px;
   }
   [data-screen='result'] #reportPanel {
-    max-height: calc(100% - 88px - 250px);
+    top: 76px;
+    padding: 16px 24px;
+    max-height: calc(100% - 76px - 220px);
   }
   [data-screen='result'] #viewTools {
-    bottom: 248px;
+    bottom: 220px;
+  }
+  .rp :is(th, td) {
+    padding-bottom: 6px;
+  }
+  .rp-verdict p {
+    margin-bottom: 11px;
   }
   #rail [data-section] {
     height: 30px;
@@ -1577,8 +1657,27 @@ dialog::backdrop {
   h1 {
     font-size: 24px;
   }
-  .pageHead h1 {
+  .gl h1 {
     font-size: 26px;
+  }
+  [data-screen='tests'] #testsPage {
+    padding-bottom: 0 !important;
+  }
+  #testFoot {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 8px;
+    padding: 18px 0 14px;
+  }
+  #testInfo {
+    flex: 1 0 100%;
+    font-size: 13.5px;
+  }
+  #testInfo b {
+    font-size: 16px;
+  }
+  #testFoot .primary {
+    margin-left: auto;
   }
   #back {
     font-size: 13.5px;
@@ -1628,7 +1727,11 @@ dialog::backdrop {
     max-height: 230px;
   }
   #scrim {
-    display: none !important;
+    background: linear-gradient(#000a, #0000 110px 74%, #000b) !important;
+  }
+  [data-screen='result'] #reportPanel,
+  [data-screen='compare'] #versusPanel {
+    padding: 16px 18px;
   }
   #motion {
     top: auto !important;
@@ -1650,13 +1753,13 @@ dialog::backdrop {
   [data-screen='bench'] #readouts > div {
     display: block;
   }
-  dt {
+  :is(#readouts, .side) dt {
     font-size: 12px;
   }
-  dd b {
+  :is(#readouts, .side) dd b {
     font-size: 17px;
   }
-  dd small {
+  :is(#readouts, .side) dd small {
     font-size: 12px;
   }
   .side {
@@ -1785,10 +1888,6 @@ dialog::backdrop {
   :is([data-screen='tests'], [data-screen='lessons']) #stage {
     display: none;
   }
-  .pageHead {
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-  }
   .big #stage {
     height: 100dvh !important;
   }
@@ -1808,5 +1907,14 @@ dialog::backdrop {
 @media (prefers-reduced-motion: reduce) {
   #runScenario[aria-busy='true']::before {
     animation-duration: 4s;
+  }
+}
+@media (min-width: 861px) {
+  /* Leave the recording and its chart readable below a message. */
+  :is([data-screen='bench'], [data-screen='compare'], [data-screen='result']) #toast {
+    bottom: 300px;
+  }
+  [data-screen='tests'] #toast {
+    bottom: 110px;
   }
 }

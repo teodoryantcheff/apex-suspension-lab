@@ -157,6 +157,7 @@ try {
   assert.equal(await page.locator('[data-test]').count(), Object.keys(scenarios).length)
   await page.selectOption('#bike', 'Enduro')
   await click('[data-test="jump"]')
+  await click('#runScenario')
   await page.waitForFunction(() => document.body.dataset.screen === 'result')
   assert.equal(await page.textContent('#title'), scenarios.jump[0])
   await click('#jump button')

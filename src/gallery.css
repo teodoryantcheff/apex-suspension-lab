@@ -41,6 +41,10 @@
 }
 .gl-tile {
   display: flex;
+  height: auto;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
   flex-direction: column;
   padding: 0 0 15px;
   border: 0;

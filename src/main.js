@@ -37,7 +37,7 @@ import { compute } from './compute.js'
 import * as setups from './setup.js'
 import { results } from './results.js'
 import { scenarios } from './runs.js'
-import { sections, parts, partValue } from './parts.js'
+import { sections, parts, partOf, partValue } from './parts.js'
 import { tuning } from './tuning.js'
 import { telemetry } from './telemetry.js'
 import { demos, lift, peakIndex, visualPose } from './motion.js'
@@ -130,7 +130,7 @@ const hasCanvas = () => !pages.includes(screen)
 // What the panels cover, so the camera can frame the bike beside them.
 function insets() {
   if (document.body.classList.contains('big')) return {}
-  if (small.matches) return { top: screen === 'part' || screen === 'result' ? 40 : 20 }
+  if (small.matches) return { top: sideBySide() ? 56 : screen === 'part' || screen === 'result' ? 40 : 20 }
   const strip = innerHeight < 800 ? 236 : 278
   return {
     ride: { top: 76, bottom: 150, left: 10, right: 70 },
@@ -187,7 +187,7 @@ function show(next) {
   $('#layerMenu').hidden = $('#sceneMenu').hidden = true
   place('.bike', next === 'tests' ? '#testsBike' : next === 'bench' ? '#railPick' : '#bikeSlot')
   place('#testPick', next === 'part' ? '#testbar' : '#stripHead', true)
-  place('#runScenario', next === 'part' ? '#testbar' : '#stripHead')
+  place('#runScenario', next === 'part' ? '#testbar' : next === 'tests' ? '#testFoot' : '#stripHead')
   place('#readouts', next === 'bench' ? '#setupPanel' : '#stage')
   const sub = next === 'part' || next === 'result'
   $('#back').hidden = $('#title').hidden = !sub
@@ -730,7 +730,7 @@ function showJumps() {
   const track = player.course && !labSession ? (player.tracks[edit] ?? player.tracks[0]) : null
   if (jumpKey[0] === track && jumpKey[1] === screen) return jumps
   jumpKey = [track, screen]
-  jumps = track ? moments(player.course, track, player.settings[0]) : []
+  jumps = track ? moments(player.course, track) : []
   $('#jump').innerHTML = jumps
     .map(({ title, index }) => `<button data-index="${index}">${title}</button>`)
     .join('')
@@ -937,6 +937,9 @@ $('#saveB').onclick = () => {
 
 // ---- Results -------------------------------------------------------------
 const chart = timeline($('#chart'), { onSeek: seek })
+// The signal tabs share one row with the playback controls.
+$('#layout').before(...chart.head.children)
+chart.head.remove()
 const edits = {
   onEdit(key, value, done) {
     dragging = !done
@@ -951,11 +954,15 @@ const edits = {
   },
   onAgain: () => run(player.course),
   onCompare: openComparison,
-  onMore: () => show('part'),
-  onDetails: () => $('#details').click(),
+  // Continue with the part that was changed.
+  onMore() {
+    const next = baseline.name === a.name && setups.changedKeys(baseline, a).map(partOf).find(Boolean)
+    openPart(next || part, next && next !== part ? 0 : group)
+  },
+  onDetails: () => show('bench'),
 }
 const card = report($('#reportPanel'), edits)
-const table = versus($('#versusPanel'), edits)
+const table = versus($('#versusPanel'), { onDetails: () => $('#details').click() })
 const nameOf = (setup) => (matches({ ...setup, ...pick(preset(setup.name)) }, preset(setup.name)) ? 'Preset' : 'Changed setup')
 const pick = (from) => Object.fromEntries(rideKeys.map((key) => [key, from[key]]))
 function showResults() {
@@ -975,13 +982,12 @@ function showResults() {
     differences($('#differences'), { a, b })
     table.update({
       course,
-      track: tracks[1],
-      previous: tracks[0],
+      a: tracks[0],
+      b: tracks[1],
       from: a,
       to: b,
       stale,
       busy: !!request,
-      canCompare: false,
     })
   }
 }
@@ -1000,6 +1006,7 @@ function showTimeline() {
     position: player.position,
     moments: showJumps(),
     stale,
+    grid: screen !== 'result',
   })
 }
 // Summarize the run beside its name in Bench. A comparison shows both setups.
@@ -1320,16 +1327,23 @@ $('#guide').onclick = () => {
   showGuide($('#content'))
   refresh()
 }
+const tiles = gallery($('#gallery'), {
+  onSelect(id) {
+    $('#scenario').value = id
+    $('#scenario').onchange()
+    drawGallery()
+  },
+})
+const heading = document.createElement('h1')
+heading.textContent = 'What do you want to test?'
+tiles.head.prepend(heading)
 function drawGallery() {
-  gallery($('#gallery'), {
-    current: $('#scenario').value,
-    busy: request?.course,
-    onSelect: (id) => {
-      $('#scenario').value = id
-      $('#scenario').onchange()
-      run(id)
-    },
-  })
+  const id = $('#scenario').value
+  const [title, speed, seconds, note] = scenarios[id]
+  tiles.update({ current: id, busy: !!request })
+  $('#testInfo b').textContent = title
+  $('#testInfo span').textContent =
+    (speed ? `Starts at ${speed} km/h and lasts ${seconds} s. ` : 'Uses your rider inputs. ') + note
 }
 
 // ---- Lessons -------------------------------------------------------------
