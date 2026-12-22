@@ -1,15 +1,56 @@
-import './tuning.css'
+import './internals.css'
 
 // Replay draws only from the selected sample. Oil markers are indexed by
 // piston displacement so pausing, frame stepping and reverse seeks agree.
 const sections = new WeakMap()
-const metal = ['#556070', '#e8eef5', '#9baac0', '#fafbfc', '#677580']
-const body = ['#344052', '#637183', '#28384d']
-const teal = ['#205c80', '#5ab9d1', '#287a9f']
+// Canvas colors come from the theme tokens, read once. Shades of one token give the
+// parts their volume. The accent marks the oil under pressure.
+let paint = null
+function palette() {
+  if (paint) return paint
+  const css = getComputedStyle(document.documentElement)
+  const names = ['surface', 'ink', 'soft', 'muted', 'accent', 'accent-text', 'info', 'warn', 'bad']
+  const [surface, ink, soft, muted, accent, accentText, info, warn, bad] = names.map((name) =>
+    css.getPropertyValue('--' + name).trim(),
+  )
+  // `amount` of the color, the rest of the panel surface.
+  const shade = (color, amount) =>
+    '#' +
+    [1, 3, 5]
+      .map((i) => {
+        const [a, b] = [color, surface].map((c) => parseInt(c.slice(i, i + 2), 16))
+        return Math.round(b + (a - b) * amount)
+          .toString(16)
+          .padStart(2, '0')
+      })
+      .join('')
+  return (paint = {
+    surface,
+    ink,
+    soft,
+    muted,
+    accent,
+    accentText,
+    info,
+    warn,
+    bad,
+    metal: [0.34, 0.82, 0.52, 0.95, 0.38].map((n) => shade(ink, n)),
+    body: [0.22, 0.4, 0.16].map((n) => shade(soft, n)),
+    low: [0.45, 0.9, 0.6].map((n) => shade(info, n)),
+    high: [0.55, 1, 0.72].map((n) => shade(accent, n)),
+    buffer: [0.55, 1, 0.65].map((n) => shade(warn, n)),
+    gas: shade(info, 0.16),
+    dark: shade(soft, 0.08),
+    shim: shade(ink, 0.3),
+    tick: shade(muted, 0.6),
+  })
+}
 const format = (n, k = 0) => (Number.isFinite(n) ? n.toFixed(k) : '–')
 
 function chart(ctx, sim, end) {
   const c = ctx
+  const t = palette()
+  const { metal, body } = t
   c.clearRect(0, 0, 228, 198)
   const front = end === 'f',
     wheel = sim[end],
@@ -39,7 +80,7 @@ function chart(ctx, sim, end) {
     c.lineWidth = w
     c.stroke()
   }
-  const text = (x, y, v, color = '#a3afbf', bold = false) => {
+  const text = (x, y, v, color = t.muted, bold = false) => {
     c.font = (bold ? '600 14px' : '500 12px') + ' "Instrument Sans Variable", sans-serif'
     c.fillStyle = color
     c.fillText(v, x, y)
@@ -52,17 +93,17 @@ function chart(ctx, sim, end) {
   }
 
   // Cartridge tube, gas reservoir and sliding separator.
-  const hot = moving ? ['#a02d0a', '#fd8823', '#da6108'] : teal
+  const hot = moving ? t.high : t.low
   rect(8, 9, 65, 115, body, 8)
   rect(13, 15, 55, 101, metal, 4)
-  rect(17, 19, 47, y - 19, compress ? hot : teal, 1)
-  rect(17, y, 47, 112 - y, compress ? teal : hot, 1)
+  rect(17, 19, 47, y - 19, compress ? hot : t.low, 1)
+  rect(17, y, 47, 112 - y, compress ? t.low : hot, 1)
   rect(22, 4, 36, 13, metal, 3)
   rect(18, 12, 44, 5, body, 1)
   rect(35, y + 4, 11, 94, metal, 1)
   rect(11, 112, 59, 12, body, 3)
   rect(22, 116, 36, 5, metal, 1)
-  rect(31, 111, 19, 5, '#1c2432', 1)
+  rect(31, 111, 19, 5, t.dark, 1)
   const eye = y + 94
   if (!front && p.rbuffer > 0) {
     // Urethane stack shortens against the body and bulges as the shock closes.
@@ -70,18 +111,18 @@ function chart(ctx, sim, end) {
       d = Math.min(eye - 124, height)
     const radius = 12 + 4 * (1 - d / height)
     for (let i = 0; i < 3; i++)
-      rect(40 - radius, eye - d + (i * d) / 3, radius * 2, d / 3, ['#af4b03', '#ffd884', '#cc6608'], 1)
+      rect(40 - radius, eye - d + (i * d) / 3, radius * 2, d / 3, t.buffer, 1)
   }
   rect(26, eye, 29, 8, metal, 3)
   const level = 65 + 64 * h.fill
   rect(66, 22, 25, 10, body)
-  rect(64, 25, 25, 4, compress ? hot : teal)
+  rect(64, 25, 25, 4, compress ? hot : t.low)
   rect(81, 11, 32, 115, body, 8)
-  rect(85, 16, 24, level - 16, compress ? hot : teal, 3)
-  rect(85, level, 24, 120 - level, '#213248', 3)
+  rect(85, 16, 24, level - 16, compress ? hot : t.low, 3)
+  rect(85, level, 24, 120 - level, t.gas, 3)
   rect(85, level, 24, 7, metal, 2)
-  for (const yy of [level + 1, level + 5]) line(85, yy, 109, yy, '#111b29')
-  text(89, 114, 'N₂', '#bfd4e6', true)
+  for (const yy of [level + 1, level + 5]) line(85, yy, 109, yy, t.dark)
+  text(89, 114, 'N₂', t.ink, true)
   rect(87, 124, 20, 5, metal, 2)
 
   // Valve lands, two separate ports, and opposed flexible shim stacks.
@@ -89,37 +130,37 @@ function chart(ctx, sim, end) {
   rect(17, y - 2, 47, 4, body)
   for (const sign of [-1, 1]) {
     const x = 40 + sign * 12
-    rect(x - 3, y - 5, 6, 10, '#12324d')
+    rect(x - 3, y - 5, 6, 10, t.dark)
     const open = sign === (compress ? 1 : -1)
     const gap = open ? Math.min(7, h.open * 9) : 0
     for (let i = 0; i < 3; i++) {
       const side = y + sign * (6 + i * 1.6)
-      line(40, side, 40 + sign * (20 - i * 2), side + sign * gap, i === 1 ? '#354051' : '#f0eef2', 1.45)
+      line(40, side, 40 + sign * (20 - i * 2), side + sign * gap, i === 1 ? t.shim : t.ink, 1.45)
     }
     if (!open || !moving) continue
     for (let i = 0; i < 5; i++) {
-      const t = ((((wheel.stroke * 1.4 + i * 6) % 30) + 30) % 30) - 15
-      dot(x + (Math.sign(t) * sign > 0 ? (sign * 6 * Math.abs(t)) / 20 : 0), y + t, 1.35, '#fdf5ae')
+      const along = ((((wheel.stroke * 1.4 + i * 6) % 30) + 30) % 30) - 15
+      dot(x + (Math.sign(along) * sign > 0 ? (sign * 6 * Math.abs(along)) / 20 : 0), y + along, 1.35, t.ink)
     }
   }
   if (h.cavitation > 0.015) {
     for (let i = 0; i < Math.floor(h.cavitation * 20); i++)
-      dot(22 + ((i * 13) % 37), y + (compress ? 1 : -1) * (10 + ((i * 3) % 6)), 1 + (i % 3) * 0.45, '#ddeeff')
+      dot(22 + ((i * 13) % 37), y + (compress ? 1 : -1) * (10 + ((i * 3) % 6)), 1 + (i % 3) * 0.45, t.ink)
   }
   text(69, 155, 'Valve')
-  text(69, 171, format(h.open * 100) + '%', '#f4f6fb', true)
-  rect(69, 178, 38, 3, '#48566a', 1)
-  if (h.open > 0) rect(69, 178, 38 * h.open, 3, '#8bd9f2', 1)
+  text(69, 171, format(h.open * 100) + '%', t.ink, true)
+  rect(69, 178, 38, 3, t.shim, 1)
+  if (h.open > 0) rect(69, 178, 38 * h.open, 3, t.ink, 1)
   // External stroke scale. Nitrogen and pressure are gauge values.
-  for (let i = 0; i <= 10; i++) line(73, 93 - 5.9 * i, 73 + (i % 5 === 0 ? 6 : 3), 93 - 5.9 * i, '#8291a5')
-  line(65, y, 80, y, '#fcbe5d', 2)
+  for (let i = 0; i <= 10; i++) line(73, 93 - 5.9 * i, 73 + (i % 5 === 0 ? 6 : 3), 93 - 5.9 * i, t.tick)
+  line(65, y, 80, y, t.accent, 2)
   const value = (i, label, v, col) => {
     text(122, 18 + 35 * i, label)
-    text(122, 33 + 35 * i, v, col || '#f1f5f9', true)
+    text(122, 33 + 35 * i, v, col || t.ink, true)
   }
   value(0, 'Shaft stroke', format(wheel.stroke, 1) + ' mm')
   value(1, 'Oil flow', format(Math.abs(h.flow), 1) + ' L/min')
-  value(2, 'Oil pressure', format(h.pressure, 1) + ' bar', '#ffac64')
+  value(2, 'Oil pressure', format(h.pressure, 1) + ' bar', t.accentText)
   value(3, 'Nitrogen', format(h.gas, 1) + ' bar')
   value(4, 'Oil temperature', format(h.heat, 1) + ' °C')
   const tag =
@@ -132,13 +173,14 @@ function chart(ctx, sim, end) {
           : compress
             ? 'Compression'
             : 'Rebound'
-  text(122, 189, tag, h.cavitation > 0.035 ? '#ff8b79' : moving && compress ? '#ffac64' : '#8bd9f2', true)
+  const tone = { Cavitation: t.bad, 'End stop': t.warn, 'At rest': t.muted, Compression: t.accentText, Rebound: t.info }
+  text(122, 189, tag, tone[tag], true)
 }
 
 export function internals(host, sim) {
   let view = sections.get(host)
   if (!view) {
-    host.classList.add('apex-section')
+    host.classList.add('cut')
     host.innerHTML = `<div class="section-nav" role="group" aria-label="Damper cutaway">
       <button data-section="f">Fork</button><button data-section="r">Shock</button>
       <button data-section="fold" aria-label="Collapse damper cutaway"></button>

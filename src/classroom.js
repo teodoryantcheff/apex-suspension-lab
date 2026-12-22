@@ -2,18 +2,33 @@ import { lessons, checkpoints } from './lessons.js'
 import { compute } from './compute.js'
 import { preset } from './physics.js'
 import './classroom.css'
-const pad = (n) => String(n).padStart(2, '0')
+const pictures = import.meta.glob('../assets/tests/*.webp', { eager: true, import: 'default' })
+// What each lesson teaches, by course.
+const takeaways = {
+  counter: 'Why the bars first turn away from the bend',
+  trail: 'How braking dive shortens the trail',
+  wash: 'Why slow rebound uses up the stroke',
+  jump: 'How a fork copes when its stroke runs out',
+  exit: 'How the swingarm pivot changes squat',
+  slide: 'Why sudden rear grip can upset the bike',
+  bump: 'How tire pressure shapes the first hit',
+  panic: 'How the rider moves load between the tires',
+  corner: 'Why a bump feels different when leaned over',
+  wobble: 'How damping calms a kick at the bars',
+}
 export function catalog() {
-  return (
-    '<p>Choose an experiment. Your current ride and setups will be restored when you leave.</p><div id="catalog">' +
-    lessons
-      .map(
-        (lesson, i) =>
-          `<button data-lesson="${i}"><span>${pad(i + 1)}</span><div><strong>${lesson.title}</strong><small>${lesson.question}</small></div></button>`,
-      )
-      .join('') +
-    '</div>'
-  )
+  return `<div class="lp">
+  <h2>What do you want to understand?</h2>
+  <p>Each lesson builds on the ones before it, so start at 1. Your ride and setups come back when you leave.</p>
+  <div id="catalog">${lessons
+    .map(
+      (lesson, i) => `<button type="button" data-lesson="${i}">
+    <img src="${pictures[`../assets/tests/${lesson.course}.webp`]}" alt="" />
+    <span><strong><i>${i + 1}</i>${lesson.title}</strong><small>${takeaways[lesson.course] || lesson.question}</small></span>
+  </button>`,
+    )
+    .join('')}</div>
+  </div>`
 }
 export async function experiment(index, wanted) {
   const lesson = lessons[index]
@@ -32,10 +47,10 @@ function plot(metric, frames, reference) {
     series.map((v, i) => `${((300 * i) / (series.length - 1)).toFixed(1)},${y(v).toFixed(2)}`).join(' ')
   return `<div class="ls-plot">
  <label>${title}<b></b></label>
- <svg viewBox="0 0 300 67" preserveAspectRatio="none" aria-label="${title} in ${unit}">
- <path stroke="#d4d8df" d="M0 ${y(0)}h300"/><polyline fill="none" stroke="#969da9" stroke-width="1.5" stroke-dasharray="4 3" points="${path(other)}"/>
- <polyline fill="none" stroke="#f5500c" stroke-width="2" points="${path(current)}"/>
- <g stroke="#1b2029"><path d="M0 0V67"/><circle fill="white" r="3" stroke-width="2"/></g></svg></div>`
+ <svg viewBox="0 0 300 67" preserveAspectRatio="none" role="img" aria-label="${title} in ${unit}">
+ <path class="ls-zero" d="M0 ${y(0)}h300"/><polyline class="ls-other" points="${path(other)}"/>
+ <polyline class="ls-now" points="${path(current)}"/>
+ <g><path d="M0 0V67"/><path class="ls-dot"/><path class="ls-dot"/></g></svg></div>`
 }
 export function showLesson(host, experiment, active, { seek, select, leave, start }) {
   const { lesson, tracks, index } = experiment
@@ -43,15 +58,15 @@ export function showLesson(host, experiment, active, { seek, select, leave, star
     steps = checkpoints(lesson, frames),
     last = frames.length - 1
   host.innerHTML = `
- <div class="ls-top"><button class="ls-index">Lessons &nbsp; / &nbsp; ${pad(index + 1)} of ${lessons.length}</button><button class="ls-exit">Exit lesson</button></div>
+ <div class="ls-top"><button class="ls-index">‹ All lessons</button><span>${index + 1} of ${lessons.length}</span><button class="ls-exit">Exit lesson</button></div>
  <div class="ls-body">
- <h2>${lesson.title}</h2><p>${lesson.question}</p>
- <nav>${lesson.choices.map(([name], i) => `<button aria-pressed="${i === active}">${name}</button>`).join('')}</nav>
- <div class="ls-plots">${lesson.metrics.map((m) => plot(m, frames, tracks[1 - active])).join('')}</div>
- <div class="ls-key"><span>Displayed</span><span>${lesson.choices[1 - active][0]}</span></div>
+ <h2>${lesson.title}</h2><p class="ls-question">${lesson.question}</p>
+ <nav aria-label="Setup on screen">${lesson.choices.map(([name], i) => `<button aria-pressed="${i === active}">${name}</button>`).join('')}</nav>
  <h4>Jump to a moment</h4>
  <div class="ls-steps">${steps.map((s) => `<button><small>${(s.index / 100).toFixed(2)} s</small>${s.title}</button>`).join('')}</div>
- <p class="ls-note"></p>
+ <div class="ls-plots">${lesson.metrics.map((m) => plot(m, frames, tracks[1 - active])).join('')}</div>
+ <div class="ls-key"><span>${lesson.choices[active][0]}, on screen</span><span>${lesson.choices[1 - active][0]}</span></div>
+ <p class="ls-note" aria-live="polite"></p>
  </div><div class="ls-bottom"><button class="ls-replay">Replay</button><button class="ls-next">${index + 1 === lessons.length ? 'Finish lessons' : 'Next lesson →'}</button></div>`
   const $ = (sel) => host.querySelector(sel)
   $('.ls-exit').onclick = leave
@@ -81,7 +96,7 @@ export function showLesson(host, experiment, active, { seek, select, leave, star
     }
     return {
       indicator: el.querySelector('g'),
-      circle: el.querySelector('circle'),
+      dots: el.querySelectorAll('.ls-dot'),
       line: el.querySelectorAll('polyline')[1],
       output: el.querySelector('b'),
       metric: lesson.metrics[i],
@@ -100,7 +115,7 @@ export function showLesson(host, experiment, active, { seek, select, leave, star
     }
     for (const {
       indicator,
-      circle,
+      dots,
       line,
       output,
       metric: [, unit, read],
@@ -108,7 +123,8 @@ export function showLesson(host, experiment, active, { seek, select, leave, star
       const val = read(frames[pos])
       output.textContent = val.toFixed(unit === '°' || unit === 'g' ? 2 : 1) + ' ' + unit
       indicator.setAttribute('transform', 'translate(' + (pos / last) * 300 + ' 0)')
-      circle.setAttribute('cy', line.points.getItem(pos).y)
+      // Zero-length strokes stay round although the plot is stretched.
+      for (const dot of dots) dot.setAttribute('d', 'M0 ' + line.points.getItem(pos).y + 'h0')
     }
   }
 }
