@@ -2,9 +2,9 @@
 
 [Launch the interactive lab](https://apex-suspension-lab.pages.dev/)
 
-Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 browser. Open `dist/index.html` after building for a standalone offline copy. Three.js generates the motorcycles, rider and terrain. Assets and fonts are bundled.
+Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 browser. Open `dist/index.html` after building for a standalone offline copy. Three.js generates the motorcycles, rider and terrain. Assets and fonts are bundled. The small pictures of the tests were rendered beforehand from the app’s motorcycle models, with public domain (CC0) backdrops from [Poly Haven](https://polyhaven.com/). They illustrate a test and show no results.
 
-![APEX engineering view with the front fork cutaway and trail braking lesson](assets/trail-braking.png)
+![The Ride screen: a red naked sport motorcycle in a dark studio, with labels that open each part and the ride controls below](assets/ride.webp)
 
 ## In-app user guide
 
@@ -65,7 +65,7 @@ For development, use `npm run dev` and open the URL printed by Vite.
 - Under **Steering & stability**, tune the steering damper and frame stiffness. Manual bar torque removes the lean controller above walking speed. Positive torque turns the bars right. Double-click to zero the input. **Simulate loss of control** disables lift intervention and enables first-impact estimates.
 - **Front fork** and **Rear shock** control the spring, preload, progression and separate compression and rebound damping for each end. Compare static and rider sag, calibrate preload, and adjust fork air gap or rear linkage and shock stroke. Experiment with shim stiffness, seal friction, oil temperature and viscosity, gas pressure and end stops. **Linkage** also exposes the upper eye offset and front sprocket height.
 - The tire groups include pressure, temperature and compound. **Drivetrain** sets gear, power and engine braking. **Body position** sets rider position and drag area. **Chassis** and **Mass & balance** adjust dimensions, masses, ride height, steering and swingarm geometry.
-- Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**. **Cutaway** exposes suspension internals. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. **Contact** cycles through the front tire, rear tire and whole bike. **Dimensions** draws wheelbase, seat height, rake and trail on the bike.
+- Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**: a dark studio, a drawing grid and an evening road. **Cutaway** exposes suspension internals. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. **Contact** cycles through the front tire, rear tire and whole bike. **Dimensions** draws wheelbase, seat height, rake and trail on the bike.
 - In **Overlays**, green arrows show vertical load, orange shows longitudinal force and blue shows cornering force. Friction circles show how braking or drive shares grip with cornering. The rim marks the modeled limit.
 - Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub the chart, then resume. Select **Ride** at the top to leave a result, or **Live ride** in Bench. A and B share ride inputs and the same bike class, with independently adjustable setups.
 

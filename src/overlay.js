@@ -61,8 +61,13 @@ export function diagram(
   }
   // Bicycle geometry, drawn through the recorded pose.
   function dimensions() {
-    const text = (x, y, value, anchor = 'middle', color = COLOR.ink) =>
-      (svg += `<text x="${x}" y="${y}" fill="${color}" font-size="13.5" font-weight="600" text-anchor="${anchor}" paint-order="stroke" stroke="#101114" stroke-opacity=".75" stroke-width="4">${value}</text>`)
+    // Labels stay inside the view, which is narrow on phones and in a split.
+    const text = (x, y, value, anchor = 'middle', color = COLOR.ink) => {
+      const w = value.length * 7.6 + 6
+      const before = anchor === 'start' ? 0 : anchor === 'end' ? w : w / 2
+      x = Math.max(before + 6, Math.min(W - 6 - w + before, x))
+      svg += `<text x="${x}" y="${y}" fill="${color}" font-size="13.5" font-weight="600" text-anchor="${anchor}" paint-order="stroke" stroke="#101114" stroke-opacity=".75" stroke-width="4">${value}</text>`
+    }
     const [f, r] = patches
     const lean = (sim.lean * Math.PI) / 180
     const up = (v, h) => {

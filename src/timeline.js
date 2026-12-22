@@ -365,6 +365,12 @@ export function timeline(host, { onSeek = () => {}, onChannel = () => {} } = {})
         )
         .join('')
     box.names = names.map((name, i) => ({ ...name, el: plot.querySelectorAll('.tl-name')[i] }))
+    for (const el of plot.querySelectorAll('.tl-mark text')) {
+      const at = +el.getAttribute('x'),
+        span = wide(el.textContent, 6.9)
+      const left = el.getAttribute('text-anchor') === 'end' ? at - span : at
+      box.names.push({ el, left, width: span, middle: el.getAttribute('y') - 4 })
+    }
     dots.forEach((dot, k) => drawn[k] && dot.setAttribute('class', kind(drawn[k])))
     chart.setAttribute('aria-valuemax', count - 1)
     place()
@@ -420,7 +426,7 @@ export function timeline(host, { onSeek = () => {}, onChannel = () => {} } = {})
       text.setAttribute('text-anchor', flip ? 'end' : 'start')
       if (text.textContent !== spot.text) text.textContent = spot.text
     })
-    // A series name gives way to the values passing over it.
+    // Series and event names give way to the values passing over them.
     const [from, to] = flip ? [at - 20 - width, at] : [at, at + 20 + width]
     for (const name of box.names) {
       const hit =
