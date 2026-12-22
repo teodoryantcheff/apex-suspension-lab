@@ -16,7 +16,7 @@ const COLOR = {
 export function diagram(
   { points, patches, project, W, H, inspect },
   sim,
-  { layers, side = '', cutaway, inspecting, frames, focus, headingY = 87, top = 90, bottom = 40, right = 0, grip, quiet },
+  { layers, side = '', cutaway, inspecting, frames, focus, headingY = 87, top = 90, bottom = 40, right = 0, grip, quiet, ghost },
 ) {
   const p = sim.p
   let svg = ''
@@ -242,6 +242,8 @@ export function diagram(
   }
   if (side && !inspect && !quiet)
     mini(W / 2, headingY, side + ' · F ' + Math.round(sim.f.travel) + ' / R ' + Math.round(sim.r.travel) + ' mm')
+  if (ghost && !inspect && !quiet)
+    mini(W / 2, headingY, `B · Front ${Math.round(ghost.f.travel)} mm / Rear ${Math.round(ghost.r.travel)} mm`)
   if (inspect) {
     const w = inspecting === 'Front tire' ? sim.f : sim.r
     mini(

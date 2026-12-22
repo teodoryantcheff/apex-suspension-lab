@@ -187,9 +187,8 @@ export function report(host, handlers = {}) {
   }
   function settings() {
     const { from, to, course, track } = state
-    // Settings this test uses come first.
-    const used = edits(from, to, course)
-    const changed = [...used, ...edits(from, to).filter((key) => !used.includes(key))]
+    // Inputs that the test scripts have no effect here.
+    const changed = edits(from, to, course)
     // A slider that returns to its old value stays until the next run, and one in
     // use stays for as long as it is held or focused.
     const fresh = stickyRun !== track

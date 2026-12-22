@@ -342,6 +342,8 @@ main {
 .toggles [aria-pressed='true'] {
   color: var(--accent-text);
 }
+#viewPick,
+[data-screen='lesson'] #library,
 [data-screen='ride'] #dimensions,
 [data-screen='ride'] #inspect,
 [data-screen='lesson'] #inspect,
@@ -1101,10 +1103,12 @@ input[type='range']:disabled {
   font-size: 15px;
   font-weight: 600;
 }
-#rate {
+#rate,
+#jumpPick {
   field-sizing: content;
 }
 #rate,
+#jumpPick,
 #layout {
   height: 32px;
   border: 0;
@@ -1213,6 +1217,14 @@ input[type='range']:disabled {
   [data-screen='compare'] #details span,
   [data-screen='bench'] #result {
     display: none;
+  }
+}
+#jumpPick {
+  display: none;
+}
+@media (min-width: 861px) and (max-width: 1480px) {
+  :is([data-screen='bench'], [data-screen='compare']) #jumpPick:not([hidden]) {
+    display: block;
   }
 }
 @media (max-width: 1480px) {
@@ -1696,12 +1708,22 @@ dialog::backdrop {
     padding: 3px;
     border-radius: 11px;
   }
-  #viewTools :is(#views, .toggles) {
+  #viewTools .toggles {
     display: flex;
   }
-  #viewTools nav button,
+  #views,
   [data-screen='part'] #viewTools {
     display: none !important;
+  }
+  #viewPick {
+    display: block;
+    field-sizing: content;
+    height: 34px;
+    padding: 0 0 0 6px;
+    border: 0;
+    background: none;
+    color: var(--soft);
+    font-size: 13px;
   }
   #viewTools .toggles {
     margin: 0;
@@ -1710,7 +1732,7 @@ dialog::backdrop {
   }
   #viewTools .toggles button {
     min-width: 0;
-    width: 34px;
+    width: 32px;
     height: 34px;
     padding: 0;
     border-radius: 8px;

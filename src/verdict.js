@@ -373,6 +373,20 @@ function versusRun(course, now, before, from, to, versus) {
     return { title, text: capital(lead + text), row: stop.label }
   }
 
+  const calm = rows.find((row) => row.label === 'Time until steering calms')
+  const [nowSwings, oldSwings] = calm ? calm.cells.map((cell) => number(cell) === null) : []
+  if (nowSwings !== oldSwings)
+    return {
+      title: nowSwings ? 'Steering still swings at the end' : 'Steering calms within the test',
+      text: capital(
+        lead +
+          (nowSwings
+            ? `the bars still swing when the test ends. ${other} calms after ${calm.cells[1]}.`
+            : `steering calms after ${calm.cells[0]}. ${other} still swings when the test ends.`),
+      ),
+      row: calm.label,
+    }
+
   const facts = rows
     .map((row) =>
       compare(row, row.label === 'Peak front travel used' ? fork(course, now, before) : undefined),
@@ -498,9 +512,14 @@ function alone(course, frames) {
     case 'endo': {
       const name = course === 'launch' ? 'front' : 'rear'
       const lift = cell(`Peak ${name} wheel lift`)
-      const up = number(lift) > 0
+      // A very short lift can round to 0 mm.
+      const up = lifts(frames, reported[course]) > 0
       return {
-        title: up ? `The ${name} wheel lifts ${lift}` : `The ${name} wheel stays down`,
+        title: !up
+          ? `The ${name} wheel stays down`
+          : number(lift)
+            ? `The ${name} wheel lifts ${lift}`
+            : `The ${name} wheel barely lifts`,
         text:
           (up ? `It is up for ${cell(`${capital(name)} wheel up`)}. ` : '') +
           `The bike ends the test at ${cell('Speed at the end')}.`,
@@ -513,7 +532,10 @@ function alone(course, frames) {
       }
     case 'wobble':
       return {
-        title: `Steering calms after ${cell('Time until steering calms')}`,
+        title:
+          number(cell('Time until steering calms')) === null
+            ? 'Steering still swings at the end'
+            : `Steering calms after ${cell('Time until steering calms')}`,
         text: `The bars swing up to ${cell('Peak steering angle')} after the knock.`,
       }
     case 'slide':

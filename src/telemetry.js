@@ -589,6 +589,7 @@ export function telemetry(host, opts) {
     seek,
     rerun,
     course = '',
+    next = 'bump',
     finished = false,
     change = '',
     reference = 'Previous',
@@ -681,7 +682,7 @@ export function telemetry(host, opts) {
     ? 'Calculating…'
     : course
       ? 'Repeat ' + scenarios[course][0].toLowerCase()
-      : 'Run bump test'
+      : 'Run ' + scenarios[next][0].toLowerCase()
 
   // Rebuild geometry only when data or the width changes.
   state.width = root.clientWidth

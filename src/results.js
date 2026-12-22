@@ -101,7 +101,9 @@ const metrics = {
       low,
       (f) => {
         const limit = 0.1 * peak(f, (s) => Math.abs(s.steer))
-        return (f.findLastIndex((s) => Math.abs(s.steer) > limit) + 1) / HZ
+        const last = f.findLastIndex((s) => Math.abs(s.steer) > limit)
+        // A swing in the final samples may well continue.
+        return last >= f.length - 5 ? 'Not by the end' : (last + 1) / HZ
       },
     ],
   ],

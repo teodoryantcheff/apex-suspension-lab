@@ -207,10 +207,107 @@ async function sharing() {
   console.log('Setups travel by link and file')
 }
 
+// Runs, comparisons, lessons and replaced setups that overlap.
+async function states() {
+  const page = await open()
+  const screen = () => page.getAttribute('body', 'data-screen')
+  const shows = (name) => page.waitForFunction((n) => document.body.dataset.screen === n, name)
+  // A comparison that is undone from the lessons page cannot be returned to.
+  await go(page, 'bench')
+  await click(page, '#compare')
+  await go(page, 'lessons')
+  await page.keyboard.press('Control+z')
+  await click(page, '[data-lesson="0"]')
+  await shows('lesson')
+  await page.focus('#lesson nav button:nth-child(2)')
+  await page.keyboard.press('Enter')
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), '35° turn')
+  assert.equal(await page.isVisible('#library'), false)
+  await click(page, '.ls-exit')
+  assert.equal(await screen(), 'bench')
+  // Opening or closing a comparison keeps a run that is still being calculated.
+  await section(page, 'fork')
+  await page.selectOption('#scenario', 'trail')
+  await page.evaluate(() => {
+    document.querySelector('#runScenario').click()
+    document.querySelector('#compare').click()
+  })
+  await idle(page)
+  await page.waitForFunction(() => document.querySelector('#scrub').max === '500')
+  await go(page, 'ride')
+  await go(page, 'bench')
+  await page.evaluate(() => {
+    document.querySelector('#runScenario').click()
+    document.querySelector('#keepA').click()
+  })
+  await idle(page)
+  await page.waitForFunction(() => document.querySelector('#scrub').max === '500')
+  // An edit made while its run is calculated is recorded after the drag ends.
+  await go(page, 'ride')
+  await go(page, 'bench')
+  await section(page, 'fork')
+  await page.evaluate(() => {
+    document.querySelector('#runScenario').click()
+    const el = document.querySelector('#fk')
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    el.value = 24
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await idle(page)
+  await page.waitForFunction(() => document.querySelector('#result').classList.contains('stale'))
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup')))
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#runScenario').getAttribute('aria-busy') === 'false' &&
+      !document.querySelector('#result').classList.contains('stale'),
+  )
+  // Keeping A turns the comparison around, in the charts too.
+  await click(page, '#compare')
+  assert.match(await text(page, '#differences'), /A 17.*B 24/)
+  await click(page, '#keepA')
+  await shows('result')
+  await page.waitForFunction(() => /17.*instead of 24/.test(document.querySelector('#reportPanel').textContent))
+  await click(page, '#details')
+  await page.waitForFunction(() => document.querySelector('#previous')?.textContent.includes('24 → 17'))
+  await click(page, '#close')
+  // Another motorcycle has no result to show.
+  await go(page, 'tests')
+  await page.selectOption('#bike', 'Enduro')
+  await click(page, '[data-test="panic"]')
+  await click(page, '#runScenario')
+  await shows('result')
+  await page.keyboard.press('Control+z')
+  await shows('ride')
+  assert.equal(await page.inputValue('#bike'), 'Naked sport')
+  // Preset leaves the settings of the other side alone.
+  await go(page, 'bench')
+  await section(page, 'stability')
+  await slide(page, 'damper', 9)
+  await click(page, '#compare')
+  await click(page, '[data-edit="1"]')
+  await slide(page, 'damper', 10)
+  await click(page, '#revert')
+  assert.equal(await page.inputValue('#damper'), '4')
+  await click(page, '#editSetup button:first-child')
+  assert.equal(await page.inputValue('#damper'), '9')
+  // A tire keeps the chassis offset, and trail shows its real value.
+  await section(page, 'chassis')
+  await slide(page, 'rake', 36)
+  await slide(page, 'offset', 0)
+  assert.match(await text(page, 'output[data-key="trail"]'), /^2\d\d/)
+  await section(page, 'frontTire')
+  await click(page, '.tn-reset')
+  await section(page, 'chassis')
+  assert.equal(await page.inputValue('#offset'), '0')
+  await click(page, '#details')
+  await page.waitForFunction(() => document.querySelector('#rerun')?.textContent === 'Run emergency braking')
+  console.log('Overlapping runs, comparisons and lessons keep their results')
+}
+
 try {
   // Separate pages do not share state. Two at a time keeps software WebGL usable.
   // Name one or more parts to run only those, for example: npm run test:workflow -- live
-  const parts = { editing, comparing, live, sharing }
+  const parts = { editing, comparing, live, sharing, states }
   const chosen = process.argv.slice(2).filter((name) => parts[name])
   const queue = chosen.length ? chosen : Object.keys(parts)
   while (queue.length) await Promise.all(queue.splice(0, 2).map((name) => parts[name]()))

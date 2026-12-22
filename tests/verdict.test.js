@@ -86,7 +86,7 @@ for (const [name, end] of [
   })
 }
 const neutral =
-  /^(No difference|Almost no difference|A mixed result|The bars (calm|take)|It leans in|It takes longer|It stops)/
+  /^(No difference|Steering (still swings|calms within)|Almost no difference|A mixed result|The bars (calm|take)|It leans in|It takes longer|It stops)/
 const readable = ({ title, text, notes }, where) => {
   const all = [title, text, ...notes.flatMap((n) => [n.title, n.text])]
   for (const part of all) {
@@ -224,4 +224,19 @@ test('dependent geometry settings are listed once', () => {
   assert.deepEqual(edits(base, { ...base, rake: 27, trail: 115 }), ['rake'])
   assert.deepEqual(edits(base, { ...base, gas: 40, fk: 20 }, 'trail'), ['fk'])
   assert.deepEqual(edits(null, base), [])
+})
+
+test('steering that still swings at the end is not reported as calm', () => {
+  const setup = { ...preset('Supersport'), rake: 20, offset: 70 }
+  setup.trail = (setup.fr * Math.sin((20 * Math.PI) / 180) - 70) / Math.cos((20 * Math.PI) / 180)
+  const [before, now] = [record(setup, 'wobble'), record(preset('Supersport'), 'wobble')]
+  assert.equal(verdict('wobble', before).title, 'Steering still swings at the end')
+  assert.equal(verdict('wobble', before, now).title, 'Steering still swings at the end')
+  assert.equal(verdict('wobble', now, before).title, 'Steering calms within the test')
+})
+
+test('a lift that rounds to zero still counts as a lift', () => {
+  const track = record({ ...preset('Naked sport'), cg: 430 }, 'endo')
+  assert.ok(track.some((s) => !s.r.normal))
+  assert.equal(verdict('endo', track).title, 'The rear wheel barely lifts')
 })

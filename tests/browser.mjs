@@ -7,7 +7,7 @@ import { scenarios } from '../src/runs.js'
 await build()
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
-  args: ['--enable-unsafe-swiftshader'],
+  args: (process.env.CHROMIUM_ARGS || '--enable-unsafe-swiftshader').split(' '),
 })
 try {
   const page = await browser.newPage({ deviceScaleFactor: 0.65, viewport: { width: 1280, height: 720 } })
@@ -145,7 +145,7 @@ try {
   } else {
     assert.match(await guide.locator('footer').textContent(), /Git revision unavailable/)
   }
-  await guide.getByRole('button', { name: 'Scenarios & replay' }).click()
+  await guide.getByRole('button', { name: 'Tests & results' }).click()
   const directory = await guide.locator('article').textContent()
   for (const [label] of Object.values(scenarios)) assert.ok(directory.includes(label))
   await page.keyboard.press('Escape')
@@ -161,7 +161,7 @@ try {
   await click('#runScenario')
   await page.waitForFunction(() => document.body.dataset.screen === 'result')
   assert.equal(await page.textContent('#title'), scenarios.jump[0])
-  await click('#jump button')
+  await click('#jump button:first-child')
   await page.waitForFunction(() => document.querySelector('#pause').title === 'Resume simulation')
   await go('bench')
   await page.waitForSelector('#rail .bike')

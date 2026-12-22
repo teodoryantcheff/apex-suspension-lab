@@ -50,6 +50,13 @@
           <nav id="views" aria-label="Camera">
             <button class="active">3D</button><button>Side</button><button>Front</button><button>Rear</button>
           </nav>
+          <select id="viewPick" aria-label="Camera">
+            <option value="" hidden>View</option>
+            <option>3D</option>
+            <option>Side</option>
+            <option>Front</option>
+            <option>Rear</option>
+          </select>
           <div class="toggles">
             <button id="cutaway" title="Suspension cutaway" aria-pressed="false">
               <i data-lucide="scan-line"></i><span>Cutaway</span>
@@ -141,6 +148,7 @@
             <input id="scrub" aria-label="Playback position" type="range" min="0" max="0" value="0" />
           </div>
           <div id="jump"></div>
+          <select id="jumpPick" aria-label="Jump to an event"></select>
           <button id="result" title="Show all results" hidden></button>
           <button id="rebase" title="Compare the next change with the current setup" hidden>Use as before</button>
           <div class="spacer"></div>

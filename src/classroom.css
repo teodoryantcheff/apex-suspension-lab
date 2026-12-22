@@ -164,10 +164,6 @@ dialog #content:has(> .lp) {
 }
 
 /* Lesson panel beside the 3D view. */
-.inLesson header :is(.bike, #compare, #library, #reset),
-.inLesson #returnLive {
-  display: none;
-}
 #lesson {
   display: flex;
   flex-direction: column;

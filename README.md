@@ -46,7 +46,7 @@ For development, use `npm run dev` and open the URL printed by Vite.
 
 - Without a comparison, a test compares the setup on the bike with the one from the last ride. **Use as before** beside the chart makes the current setup the new reference.
 - Change a setting in the result card or in Bench while a test is on screen and it runs again when you let go. The view stays at the same moment. Throttle, brakes, lean and other inputs that the test scripts switch back to live riding instead.
-- The line below the settings names the last change. Use the arrows beside it or Ctrl+Z and Ctrl+Shift+Z to undo and redo, including **Reset**, a change of bike, a loaded setup or a closed comparison.
+- The line below the settings of a part and in Bench names the last change. Use the arrows beside it or Ctrl+Z and Ctrl+Shift+Z to undo and redo, including **Reset**, a change of bike, a loaded setup or a closed comparison.
 - The current setups and test are kept in this browser and restored on your next visit.
 - In **Setups**, **Copy link** creates an address containing the active setup, or both sides of a comparison. The settings follow the `#` sign and are not sent to the server. Links copied from an offline page open the public site. **Export saved** and **Import** move saved setups between browsers as a JSON file.
 
@@ -67,7 +67,7 @@ For development, use `npm run dev` and open the URL printed by Vite.
 - The tire groups include pressure, temperature and compound. **Drivetrain** sets gear, power and engine braking. **Body position** sets rider position and drag area. **Chassis** and **Mass & balance** adjust dimensions, masses, ride height, steering and swingarm geometry.
 - Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**. **Cutaway** exposes suspension internals. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. **Contact** cycles through the front tire, rear tire and whole bike. **Dimensions** draws wheelbase, seat height, rake and trail on the bike.
 - In **Overlays**, green arrows show vertical load, orange shows longitudinal force and blue shows cornering force. Friction circles show how braking or drive shares grip with cornering. The rim marks the modeled limit.
-- Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub the chart, then resume or choose **Live ride**. A and B share ride inputs and the same bike class, with independently adjustable setups.
+- Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub the chart, then resume. Select **Ride** at the top to leave a result, or **Live ride** in Bench. A and B share ride inputs and the same bike class, with independently adjustable setups.
 
 ## Experiments
 
@@ -102,7 +102,7 @@ npm run test:workflow
 npm run test:chrome
 ```
 
-The Node tests cover mechanics, air drag, top speed, scenario results, thermal behavior, setup links and files, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The workflow test checks automatic repeats, undo, restored sessions, A and B diagnosis, links and files. It builds in a temporary folder and can run beside the other tests. Its parts also run separately, for example `node tests/workflow.mjs sharing`. The others are `editing`, `comparing` and `live`. To use a graphics card instead of software rendering, set `CHROMIUM_ARGS`, for example to `--enable-gpu --use-angle=vulkan`. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
+The Node tests cover mechanics, air drag, top speed, scenario results, thermal behavior, setup links and files, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The workflow test checks automatic repeats, undo, restored sessions, A and B diagnosis, links and files. It builds in a temporary folder and can run beside the other tests. Its parts also run separately, for example `node tests/workflow.mjs sharing`. The others are `editing`, `comparing`, `live` and `states`. To use a graphics card instead of software rendering, set `CHROMIUM_ARGS`, for example to `--enable-gpu --use-angle=vulkan`. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
 
 ## Cloudflare Pages
 

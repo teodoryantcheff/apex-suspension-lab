@@ -22,7 +22,8 @@ import {
 
 const G = 9.81
 const KNEE = 135
-const target = { f: 30, r: 32 } // sag target, % of travel
+const usual = { f: 30, r: 32 } // sag target, % of travel
+const target = { ...usual }
 
 const svg = (d, extra = '') =>
   `<svg class="tn-i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${extra}>${d}</svg>`
@@ -233,7 +234,8 @@ export function tuning(host, p, title, groups, onChange) {
     el.style.setProperty('--to', Math.max(t, center) + '%')
     const out = root.querySelector(`output[data-key="${el.id}"]`)
     const d = decimals(el.step)
-    const text = (+el.value).toFixed(d)
+    // A derived value can lie beyond the slider's end.
+    const text = (el.id in p ? p[el.id] : +el.value).toFixed(d)
     if (out) out.innerHTML = text + '<span>' + el.dataset.unit + '</span>'
     el.setAttribute('aria-valuetext', text + ' ' + el.dataset.unit)
   }
@@ -441,10 +443,16 @@ export function tuning(host, p, title, groups, onChange) {
         .map((el) => el.id)
         .filter((k) => k in p)
       keys.push(...all('[data-seg]').map((el) => el.dataset.seg))
+      if (has('sag')) {
+        target[e] = usual[e]
+        $('#tn-target').value = target[e]
+        keys.push(e + 'p')
+      }
       for (const k of keys) p[k] = initial[k]
-      if (keys.includes('rake') || keys.includes('fr')) p.offset = initial.offset
       for (const k of keys) onChange(k)
-      if (keys.includes('rake') || keys.includes('fr')) change('rake')
+      // Trail follows from the other dimensions. A tire keeps the chassis offset.
+      if (keys.includes('rake')) change('rake')
+      else if (keys.includes('fr')) change('fr')
       sync()
     }
   })

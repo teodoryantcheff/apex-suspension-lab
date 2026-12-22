@@ -130,7 +130,16 @@ const view = createView(
   },
 )
 function activate(id, index) {
-  all(id + ' button').forEach((el, i) => el.classList.toggle('active', i === index))
+  all(id + ' button').forEach((el, i) => {
+    el.classList.toggle('active', i === index)
+    el.setAttribute('aria-pressed', i === index)
+  })
+  if (id === '#views') $('#viewPick').value = $('#viewPick').options[index + 1].value
+}
+// aria-current has no meaning while it is empty.
+function setCurrent(el, on) {
+  if (on) el.setAttribute('aria-current', 'true')
+  else el.removeAttribute('aria-current')
 }
 
 // ---- Screens -------------------------------------------------------------
@@ -187,8 +196,11 @@ function place(selector, host, first = false) {
 }
 function show(next) {
   const from = screen
-  if (from === next) return
   if (labSession && next !== 'lesson') exitLesson()
+  // A comparison or a result can be gone by the time its screen is asked for.
+  if (next === 'compare' && !b) next = 'bench'
+  if (next === 'result') next = b ? 'compare' : player.course || request ? next : 'ride'
+  if (from === next) return
   settle()
   // Leaving the lessons cancels one that is still being prepared.
   if (from === 'lessons') lessonToken++
@@ -216,7 +228,7 @@ function show(next) {
   else if (next === 'bench' && from !== 'compare') section = lastSection
   showComparison()
   fields()
-  $('#title').textContent = next === 'part' ? parts[part].title : player.course ? scenarios[player.course][0] : ''
+  $('#title').textContent = next === 'part' ? parts[part].title : scenarios[player.course || request?.course]?.[0] ?? ''
   if (next === 'ride') setCamera('3D', !!from)
   else if (next === 'part') setCamera(parts[part].shot)
   else if (next === 'result') setCamera(demos[player.course]?.camera ?? '3D')
@@ -365,13 +377,17 @@ function fields() {
   }
   $('#revert').onclick = () => {
     const initial = preset(p.name)
-    const keys = all('#controls input, #controls select').map((el) => el.id)
+    const keys = all('#controls input, #controls select')
+      .map((el) => el.id)
+      .filter((key) => p[key] !== initial[key])
     for (const key of keys) {
-      a[key] = initial[key]
-      if (b) b[key] = initial[key]
+      p[key] = initial[key]
+      // Rider inputs are shared by both sides of a comparison.
+      change(key)
     }
+    // On a live ride this also returns to the entry speed.
+    if (!player.course && !request && $('#speed')) goLive()
     fields()
-    if (rideKeys.some((key) => keys.includes(key))) goLive()
     settle()
   }
   refresh()
@@ -386,11 +402,11 @@ $groups.onclick = (e) => {
 }
 function labelSettings() {
   for (const el of all('#rail [data-section]')) {
-    el.toggleAttribute('aria-current', el.dataset.section === section)
+    setCurrent(el, el.dataset.section === section)
     el.lastElementChild.textContent = sections[el.dataset.section].value(p)
   }
   for (const el of all('#parts [data-part]')) {
-    el.toggleAttribute('aria-current', screen === 'part' && el.dataset.part === part)
+    setCurrent(el, screen === 'part' && el.dataset.part === part)
     el.lastElementChild.textContent = partValue(el.dataset.part, p)
   }
 }
@@ -431,10 +447,15 @@ function change(key) {
     if (['tuck', 'shift', 'hang'].includes(key)) toggle('rider', true)
   }
   const course = request?.course || player.course
-  if (course && affectsRun(course, key)) stale = true
+  if (course && affectsRun(course, key)) {
+    stale = true
+    // A run that is still being calculated will arrive without this edit.
+    if (request) request.outdated = true
+  }
   else if (request && !player.course) {
     // The coming run scripts this input. Leave it to finish.
   } else if (player.review || player.a.crash || player.b?.crash || ['fr', 'rr', 'hold'].includes(key)) goLive()
+  leaveResult()
   labelSettings()
   dirty = true
   clearTimeout(settling)
@@ -536,6 +557,10 @@ function followComparison() {
   else if (!b && screen === 'compare') show(player.course || request ? 'result' : 'bench')
   else showComparison()
 }
+// Another motorcycle has no recording yet, so there is no result to show.
+function leaveResult() {
+  if (screen === 'result' && !player.course && !request) show('ride')
+}
 // Show replaced setups. Keep the scenario on screen when both are the same bikes.
 function applySetups(course) {
   if (!course) return rebuild()
@@ -562,6 +587,7 @@ function timeTravel(from, to) {
   applySetups(sameBikes ? course : '')
   if (!sameBikes && course && a.name === old.a.name) run(course)
   followComparison()
+  leaveResult()
   const [earlier, later] = from === past ? [committed, old] : [old, committed]
   showHistory((from === past ? 'Undid: ' : 'Redid: ') + summarize(earlier, later))
   $('#toast').hidden = true
@@ -590,7 +616,7 @@ function reset() {
   if (hasCanvas()) frameCamera(false)
   const text = (before.a.name === a.name ? 'Reset to ' : 'Changed bike to ') + a.name
   if (commit(text) && tuned) toast(text + '. Your previous setup was replaced.', true)
-  if (screen === 'result') show('ride')
+  leaveResult()
 }
 $('#bike').onchange = reset
 $('#reset').onclick = () => {
@@ -656,7 +682,7 @@ async function run(course, keep = false) {
   // A newer run, live riding or a lesson replaced this one.
   if (request !== current) return
   setRequest(null)
-  stale = false
+  stale = !!current.outdated
   const wasLive = !player.course
   const { position, paused, finished } = player
   const recorded = tracks.splice(jobs.length)
@@ -683,10 +709,13 @@ async function run(course, keep = false) {
 $('#runScenario').onclick = () => run($('#scenario').value)
 $('#returnLive').onclick = () => (['result', 'compare'].includes(screen) ? show('ride') : goLive())
 $('#rebase').onclick = () => {
+  const pending = request
   adopt()
   player.previous = null
   runNote = ''
   dirty = true
+  // The run on its way was planned against the old reference.
+  if (pending) run(pending.course, pending.keep)
 }
 
 // ---- Playback ------------------------------------------------------------
@@ -698,17 +727,20 @@ $('#moment').onclick = () => {
   const demo = demos[player.course]
   if (demo) seek(peakIndex(player.tracks[edit] ?? player.tracks[0], demo))
 }
+const peaks = new WeakMap() // peak frame of each finished recording
 function showMotion(s) {
   const demo = demos[player.course]
-  $('#motion').hidden = !demo || !!inspecting || options.cutaway || screen === 'part'
-  if (!demo) return
+  const hidden = !demo || !!inspecting || options.cutaway || screen === 'part'
+  $('#motion').hidden = hidden
+  if (hidden) return
   $('#motion').classList.toggle('plain', !demo.steering && !demo.end)
   const mag = $('#magnify')
   mag.hidden = !demo.steering
   mag.setAttribute('aria-pressed', options.magnify)
   mag.textContent = options.magnify ? 'Steering ×10' : 'Steering ×1'
   const track = player.tracks[edit] ?? player.tracks[0]
-  const grounded = demo.end && !lift(track[peakIndex(track, demo)], demo.end)
+  if (!peaks.has(track)) peaks.set(track, peakIndex(track, demo))
+  const grounded = demo.end && !lift(track[peaks.get(track)], demo.end)
   const angle = (s.steer * 180) / Math.PI
   $('#motionValue').textContent =
     (b ? (edit ? 'B · ' : 'A · ') : '') +
@@ -754,7 +786,10 @@ function showJumps() {
   $('#jump').innerHTML = jumps
     .map(({ title, index }) => `<button data-index="${index}">${title}</button>`)
     .join('')
-  $('#jump').hidden = !jumps.length
+  $('#jumpPick').innerHTML =
+    '<option value="">Jump to</option>' +
+    jumps.map(({ title, index }) => `<option value="${index}">${title}</option>`).join('')
+  $('#jump').hidden = $('#jumpPick').hidden = !jumps.length
   return jumps
 }
 $('#jump').onclick = (e) => {
@@ -762,10 +797,16 @@ $('#jump').onclick = (e) => {
   if (index) seek(+index)
 }
 
+$('#jumpPick').onchange = (e) => {
+  seek(+e.target.value)
+  e.target.value = ''
+}
+
 // ---- View controls -------------------------------------------------------
 $('#inspect').onclick = () =>
   setCamera(inspecting === 'Front tire' ? 'Rear tire' : inspecting ? '3D' : 'Front tire')
 all('#views button').forEach((el) => (el.onclick = () => setCamera(el.textContent.trim())))
+$('#viewPick').onchange = (e) => setCamera(e.target.value)
 function toggle(name, value) {
   options[name] = value
   $(name === 'rider' ? '#riderView' : '#cutaway').setAttribute('aria-pressed', value)
@@ -885,7 +926,9 @@ function openComparison() {
   settle()
   if (b) return show('compare')
   const before = player.course && player.previous && baseline.name === a.name ? { ...baseline } : null
-  const course = request?.course || player.course
+  const pending = request
+  const course = pending?.course || player.course
+  runNote = ''
   b = { ...a }
   edit = 1
   if (before) a = before
@@ -900,10 +943,11 @@ function openComparison() {
   view.build(a)
   commit()
   show('compare')
-  if (course && (shared || request)) run(course, true)
+  if (course && (shared || pending)) run(course, pending ? pending.keep : true)
 }
 function closeComparison(side) {
   settle()
+  const pending = request
   const lost = !matches(a, b)
   const [kept, other] = side ? [b, a] : [a, b]
   if (player.course) {
@@ -911,6 +955,7 @@ function closeComparison(side) {
     player.tracks = [side ? tb : ta]
     player.settings = [{ ...kept }]
     player.previous = lost ? (side ? ta : tb) : null
+    runNote = lost ? setups.describe(other, kept) : ''
   }
   a = { ...kept }
   baseline = { ...other }
@@ -919,7 +964,7 @@ function closeComparison(side) {
   view.build(a)
   if (!player.course) goLive(false)
   commit()
-  if (request) run(request.course, request.keep)
+  if (pending) run(pending.course, pending.keep)
   followComparison()
   fields()
   if (lost) toast(`Comparison closed. Setup ${side ? 'A' : 'B'} was removed.`, true)
@@ -1170,6 +1215,7 @@ function stats(s) {
         } else run(player.course || $('#scenario').value)
       },
       course: player.course,
+      next: $('#scenario').value,
       finished: player.finished,
       change: runNote,
       reference: labSession ? 'Other setup' : 'Previous',
@@ -1294,6 +1340,7 @@ function draw() {
     headingY: area.top + 20,
     grip: screen === 'result',
     quiet: screen === 'compare',
+    ghost: both && !scene.b ? player.b : null,
     ...area,
   })
   let svg = diagram(scene, active, describe(scene.b ? 'A' : '')) + callouts(scene, active)
@@ -1339,7 +1386,9 @@ $('#library').onclick = () => {
     $('#bike').value = a.name
     commit('Loaded ' + name)
     applySetups(course)
+    leaveResult()
     $dialog.close()
+    if (!hasCanvas()) toast('Loaded ' + name + '.')
   })
 }
 $('#guide').onclick = () => {
@@ -1426,6 +1475,7 @@ function selectPass(i, replay) {
   if (!replay) player.seek(position)
   const panel = $('#lesson')
   const scroll = panel.querySelector('.ls-body')?.scrollTop || 0
+  const focused = [...panel.querySelectorAll('button')].indexOf(document.activeElement)
   updateLesson = showLesson(panel, lessonRun, i, {
     seek,
     select: selectPass,
@@ -1434,6 +1484,8 @@ function selectPass(i, replay) {
     start: startLesson,
   })
   if (!replay) panel.querySelector('.ls-body').scrollTop = scroll
+  // The panel is rebuilt, so return keyboard focus to the same button.
+  if (focused >= 0) panel.querySelectorAll('button')[focused]?.focus({ preventScroll: true })
   dirty = true
 }
 // Restore the ride and setups from before the lesson.

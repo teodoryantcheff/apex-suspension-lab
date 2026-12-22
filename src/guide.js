@@ -19,7 +19,7 @@ const chapters = [
     <p class="caveat"><b>Model limits</b> · Use these experiments to compare trends. Tire forces, hydraulics, rider motion and crashes are approximations. The presets haven’t been calibrated against real motorcycles. Use bike-specific data for real settings.</p>`],
   ['Ride', 'sliders-horizontal', `
     <h2>Control the bike</h2>
-    <p>Choose a bike class at the top left. Changing class replaces your current tuning. Use undo in any settings panel to bring a replaced setup back.</p>
+    <p>Choose a bike class at the top left. Changing class replaces your current tuning. Undo in Bench, or Ctrl+Z, brings a replaced setup back.</p>
     <h3>Rider inputs</h3>
     <p>Set <b>Entry speed</b> in km/h. Throttle, the two brakes and air drag change speed as you ride. Move <b>Lean angle</b> left or right to request a turn. The balance aid steers to reach that angle. Change <b>Road surface</b> and watch grip reserve at the same lean.</p>
     <h3>Open a part</h3>
@@ -71,10 +71,10 @@ const chapters = [
     <h3>Read the outcome</h3>
     <p>The card names what changed and lists the main results. <b>Before</b> is the setup you started from and <b>Now</b> is the one on the bike. <b>All results</b> shows the rest. A small mark on each slider shows its earlier value.</p>
     <h3>Change and repeat</h3>
-    <p>Move a slider in the card and the test runs again when you let go. It stays at the same moment. <b>Change something else</b> opens a part, where <b>Run</b> repeats the test. <b>Use as before</b> makes the current setup the new reference. Undo and redo sit below every settings panel.</p>
+    <p>Move a slider in the card and the test runs again when you let go. It stays at the same moment. <b>Change something else</b> opens a part, where <b>Run</b> repeats the test. <b>Use as before</b> makes the current setup the new reference. Undo and redo sit below the settings of a part and in Bench. Ctrl+Z works everywhere.</p>
     <h3>Pause and replay</h3>
     <p>Drag on the chart or use the arrow keys. The step buttons move 10 ms at a time. The solid orange line is the current run and the dashed line is the one before. Choose travel, load, grip, chassis or dampers above the chart. Select a playback speed from 0.02× to 2× to override automatic slow motion.</p>
-    <p>Live riding keeps the last 12 seconds. Choose <b>Live ride</b> to leave a replay.</p>
+    <p>Live riding keeps the last 12 seconds. Select <b>Ride</b> at the top to leave a result, or <b>Live ride</b> in Bench.</p>
     <h3>Jump to an event</h3>
     <p>The buttons beside the playback controls pause at events such as <b>Peak dive</b>, <b>Turn-in</b> or <b>Landing</b>. In Countersteering and Steering impulse, toggle <b>Steering ×10</b> for true scale. Magnification caps the displayed angle at 25°. Readouts and graphs always use the simulated angle.</p>
     <p>Wheelie and Stoppie use stronger rider shifts and later lift intervention. <b>Peak lift</b> finds maximum clearance or the minimum load if the wheel stays down.</p>
