@@ -1513,6 +1513,14 @@ dialog::backdrop {
 }
 
 /* Smaller windows */
+@media (min-width: 861px) and (max-width: 1420px) {
+  [data-screen='ride'] #controls {
+    gap: 0 18px;
+  }
+  [data-screen='ride'] .field output span {
+    display: none;
+  }
+}
 @media (min-width: 861px) and (max-width: 1240px) {
   [data-screen='ride'] #controls {
     gap: 0 16px;

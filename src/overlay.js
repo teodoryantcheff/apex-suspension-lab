@@ -244,7 +244,7 @@ export function diagram(
     mini(W / 2, headingY, side + ' · F ' + Math.round(sim.f.travel) + ' / R ' + Math.round(sim.r.travel) + ' mm')
   if (ghost && !inspect && !quiet)
     mini(W / 2, headingY, `B · Front ${Math.round(ghost.f.travel)} mm / Rear ${Math.round(ghost.r.travel)} mm`)
-  if (inspect) {
+  if (inspect && !quiet) {
     const w = inspecting === 'Front tire' ? sim.f : sim.r
     mini(
       W / 2,
@@ -309,18 +309,20 @@ export function diagram(
     line(ground, wheel, COLOR.accent, '4 2')
     for (const [x, y] of [ground, wheel]) line([x - 9, y], [x + 9, y], COLOR.accent)
   }
+  // Between the wheels, clear of the grip rings.
+  const middle = grip ? (project(patches[0])[0] + project(patches[1])[0]) / 2 : W / 2
   if (sim.crash)
-    mini(W / 2, H - bottom - 20, 'Simulated ' + sim.crash.toLowerCase() + ' · ' + sim.crashAge.toFixed(2) + ' s')
+    mini(middle, H - bottom - 20, 'Simulated ' + sim.crash.toLowerCase() + ' · ' + sim.crashAge.toFixed(2) + ' s')
   else if (sim.driveCut > 0.03 || sim.brakeCut > 0.03)
     mini(
-      W / 2,
+      middle,
       H - bottom - 20,
       (sim.driveCut ? 'Drive' : 'Brake') +
         ' cut · ' +
         Math.round(100 * Math.max(sim.driveCut, sim.brakeCut)) +
         '%',
     )
-  else if (!sim.f.normal && !sim.r.normal) mini(W / 2, H - bottom - 20, 'Airborne')
-  else if (sim.f.use > 1 || sim.r.use > 1) mini(W / 2, H - bottom - 20, 'Grip limit exceeded')
+  else if (!sim.f.normal && !sim.r.normal) mini(middle, H - bottom - 20, 'Airborne')
+  else if (sim.f.use > 1 || sim.r.use > 1) mini(middle, H - bottom - 20, 'Grip limit exceeded')
   return svg
 }

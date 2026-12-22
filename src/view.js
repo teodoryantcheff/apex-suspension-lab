@@ -133,7 +133,7 @@ export function createView(host, onOrbit, invalidate) {
       freeH = Math.max(120, H - inset.top - inset.bottom)
     const height = shot.at
       ? Math.max(shot.size, (shot.size * 1.12 * freeH) / freeW)
-      : Math.max((2540 * freeH) / freeW, withRider ? 2250 : showingLift ? 1930 : 1650) *
+      : Math.max(((layout === 'split' ? 2350 : 2540) * freeH) / freeW, withRider ? 2250 : showingLift ? 1930 : 1650) *
         (shot.fit ? Math.max(0.85, Math.min(1, (freeW / freeH) * 0.68)) : 1)
     goal
       .set(...shot.dir)

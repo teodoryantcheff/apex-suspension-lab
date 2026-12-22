@@ -164,7 +164,7 @@ function insets() {
   return {
     ride: { top: 76, bottom: 150, left: 10, right: 70 },
     part: { top: 40, bottom: 90, left: 120, right: 450 },
-    result: { top: 80, bottom: strip, left: innerWidth * 0.14, right: 410 },
+    result: { top: 80, bottom: strip, left: Math.max(200, innerWidth * 0.14), right: 410 },
     lesson: { top: 80, bottom: 90, left: 30, right: 430 },
     bench: { top: 60, bottom: 64 },
     compare: { top: 90, bottom: 90 },
@@ -1339,7 +1339,8 @@ function draw() {
     focus: lessonRun?.lesson.focus,
     headingY: area.top + 20,
     grip: screen === 'result',
-    quiet: screen === 'compare',
+    // These screens show the same values beside the bike.
+    quiet: ['compare', 'part'].includes(screen),
     ghost: both && !scene.b ? player.b : null,
     ...area,
   })
