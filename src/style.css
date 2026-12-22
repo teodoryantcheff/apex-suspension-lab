@@ -1,27 +1,8 @@
-@font-face {
-  font-family: 'Inter Variable';
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
-}
-@font-face {
-  font-family: Orbitron;
-  font-weight: 900;
-  font-display: swap;
-  src: url('@fontsource/orbitron/files/orbitron-latin-900-normal.woff2') format('woff2');
-}
 * {
   box-sizing: border-box;
 }
 :root {
-  --accent: #fa550f;
-  --ink: #191a1d;
-  --muted: #656971;
-  --line: #e1e3e7;
   --pad: clamp(18px, 2.1vw, 38px);
-  font:
-    14px 'Inter Variable',
-    sans-serif;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }

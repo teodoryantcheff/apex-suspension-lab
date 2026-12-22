@@ -1,0 +1,42 @@
+/* Design tokens. Components use these names instead of literal colors. */
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  /* Lettering on the motorcycles. */
+  font-family: Orbitron;
+  font-weight: 900;
+  font-display: swap;
+  src: url('@fontsource/orbitron/files/orbitron-latin-900-normal.woff2') format('woff2');
+}
+:root {
+  color-scheme: dark;
+  --bg: #101114;
+  --surface: #141518; /* rails, panels, dialogs */
+  --raised: #1b1d21; /* tiles and inputs on a surface */
+  --glass: #141518de; /* panels over the 3D view, with blur(22px) */
+  --hover: #ffffff14;
+  --active: #ffffff1f; /* selected tab, row or segment */
+  --ink: #f4f1ec;
+  --soft: #d0cdc7; /* secondary labels and idle buttons */
+  --muted: #b0ada8; /* captions and units. Not for anything smaller than 12px */
+  --line: #ffffff1c;
+  --track: #ffffff2e; /* slider and gauge tracks, chart grid */
+  --accent: #ff6a33; /* one primary action, the value being edited, setup B, "now" */
+  --accent-text: #ff9a73; /* accent colored text on dark */
+  --accent-soft: #ff6a3326;
+  --on-accent: #190a04;
+  --good: #4cc38a;
+  --warn: #f0b64a;
+  --bad: #ff6b5e;
+  --info: #6fa8ff; /* rear end, ghost, second data series */
+  --radius: 18px; /* panels. Tiles 12px, buttons 10px, rows 9px */
+  font:
+    500 14px/1.4 'Instrument Sans Variable',
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}

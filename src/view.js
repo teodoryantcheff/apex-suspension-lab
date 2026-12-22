@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { makeRoad } from './road.js'
 import { makeBike } from './model.js'
 import { makeScenery } from './scenery.js'
+import { shots, flight } from './cameras.js'
 
 export function createView(host, onOrbit, invalidate) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
@@ -17,7 +18,11 @@ export function createView(host, onOrbit, invalidate) {
   controls.dampingFactor = 0.15
   controls.minPolarAngle = 0.06
   controls.maxPolarAngle = Math.PI / 2 - 0.012
-  controls.addEventListener('start', onOrbit)
+  let fly = null
+  controls.addEventListener('start', () => {
+    fly = null
+    onOrbit()
+  })
   controls.addEventListener('change', invalidate)
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.localClippingEnabled = true
@@ -124,48 +129,60 @@ export function createView(host, onOrbit, invalidate) {
     withRider = false,
     showingLift = false,
     camMode = '3D',
-    distance,
-    aspect,
-    W,
-    H
-  function setView(view) {
+    W = 1,
+    H = 1
+  // Panels can cover part of the canvas. Frame the bike in what stays visible.
+  let inset = { left: 0, right: 0, top: 0, bottom: 0 }
+  const goal = new T.Vector3()
+  const shift = { x: 0, y: 0 },
+    shiftFrom = { x: 0, y: 0 }
+  function aim(e = 1) {
+    const x = (inset.right - inset.left) / 2,
+      y = (inset.bottom - inset.top) / 2
+    shift.x = shiftFrom.x + (x - shiftFrom.x) * e
+    shift.y = shiftFrom.y + (y - shiftFrom.y) * e
+    camera.setViewOffset(W, H, shift.x, shift.y, W, H)
+  }
+  function setView(view, glide = false, keep = false) {
     // Drain any inertia left by an orbit before placing the preset camera.
     controls.enableDamping = false
     controls.update()
     controls.enableDamping = true
-    camMode = view
-    controls.target.set(45, withRider ? 750 : 536, 0)
-    const dir = {
-      'Front tire': [0.65, 0.32, 1],
-      'Rear tire': [-0.65, 0.32, 1],
-      Front: [1, 0.11, 0],
-      Rear: [-1, 0.11, 0],
-      Side: [0, 0.012, 1],
-      '3D': [0.265, 0.135, 1],
-    }[view]
-    camera.position
-      .set(...dir)
+    camMode = shots[view] ? view : '3D'
+    const shot = shots[camMode]
+    const freeW = Math.max(120, W - inset.left - inset.right),
+      freeH = Math.max(120, H - inset.top - inset.bottom)
+    const height = shot.at
+      ? Math.max(shot.size, (shot.size * 1.12 * freeH) / freeW)
+      : Math.max((2540 * freeH) / freeW, withRider ? 2250 : showingLift ? 1930 : 1650) *
+        (shot.fit ? Math.max(0.85, Math.min(1, (freeW / freeH) * 0.68)) : 1)
+    goal
+      .set(...shot.dir)
       .normalize()
-      .multiplyScalar(
-        (view.endsWith('tire') ? Math.max(1200 / aspect, 1070) : distance) *
-          (view === 'Front' || view === 'Rear' ? Math.max(0.85, Math.min(1, aspect * 0.68)) : 1),
-      )
-      .add(controls.target)
-    controls.update()
+      .multiplyScalar((height * (H / freeH)) / 0.46)
+    if (glide) {
+      Object.assign(shiftFrom, shift)
+      fly = flight(camera.position.clone().sub(controls.target), controls.target)
+    } else if (!keep) fly = null
+    if (!fly) {
+      aim()
+      if (!shot.at) controls.target.set(45, withRider ? 750 : 536, 0)
+      camera.position.copy(goal).add(controls.target)
+      controls.update()
+    }
+    invalidate()
   }
   function resize() {
     fullWidth = host.clientWidth
+    if (!fullWidth || !host.clientHeight) return
     W = layout === 'split' ? Math.floor(fullWidth / 2) : fullWidth
     H = host.clientHeight
-    aspect = W / H
     renderer.setSize(fullWidth, H)
-    camera.aspect = aspect
-    camera.updateProjectionMatrix()
-    distance = Math.max(2540 / aspect, withRider ? 2250 : showingLift ? 1930 : 1650) / 0.46
+    camera.aspect = W / H
+    if (fly) camera.setViewOffset(W, H, shift.x, shift.y, W, H)
     controls.minDistance = 430
-    controls.maxDistance = distance * 2
-    setView(camMode)
-    invalidate()
+    controls.maxDistance = 16000
+    setView(camMode, false, true)
   }
   new ResizeObserver(resize).observe(host)
   resize()
@@ -209,13 +226,20 @@ export function createView(host, onOrbit, invalidate) {
   function pass(sim, model, options) {
     model.setSection?.(camera.position)
     const points = model.move(sim)
-    const inspect = camMode.endsWith('tire')
+    const shot = shots[camMode],
+      inspect = !!shot.tire
     const center = 490 * Math.sin((sim.lean * Math.PI) / 180)
-    const target = inspect
-      ? points[camMode === 'Front tire' ? 'front' : 'rear'].clone()
+    const target = shot.at
+      ? points[shot.at].clone().add(new T.Vector3(...shot.offset))
       : new T.Vector3(45, (withRider ? 750 : 536) + Math.max(0, sim.heave * 0.91), center)
-    if (inspect) target.y -= 120
-    camera.position.sub(controls.target).add(target)
+    if (fly && model === bike) {
+      const offset = new T.Vector3()
+      const e = fly(goal, target, offset, target)
+      aim(e)
+      if (e < 1) invalidate()
+      else fly = null
+      camera.position.copy(target).add(offset)
+    } else camera.position.sub(controls.target).add(target)
     controls.target.copy(target)
     if (model === bike) controls.update()
     const outdoor = scenery.mode === 'world',
@@ -295,7 +319,12 @@ export function createView(host, onOrbit, invalidate) {
   return {
     render,
     setView,
+    // Takes effect with the next setView or resize.
+    setInset(next) {
+      for (const k of Object.keys(inset)) inset[k] = next[k] || 0
+    },
     zoom(f) {
+      fly = null
       camera.position.sub(controls.target).multiplyScalar(f).add(controls.target)
       controls.update()
     },

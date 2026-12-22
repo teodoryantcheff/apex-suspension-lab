@@ -40,7 +40,7 @@ function chart(ctx, sim, end) {
     c.stroke()
   }
   const text = (x, y, v, color = '#a3afbf', bold = false) => {
-    c.font = (bold ? '600 14px' : '500 12px') + ' "Inter Variable", sans-serif'
+    c.font = (bold ? '600 14px' : '500 12px') + ' "Instrument Sans Variable", sans-serif'
     c.fillStyle = color
     c.fillText(v, x, y)
   }
