@@ -1,129 +1,178 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { studioEnvironment } from './studio.js'
+import { surroundings } from './materials.js'
 
 // Environment presets for the 3D view. Everything is procedural so the
 // standalone build stays offline. The bike stays near the origin while the
 // world scrolls by sim.distance, so scenery is tiled and shifted along x.
-//   studio      white cyclorama, softbox reflections (default)
-//   engineering pale blueprint grid, transparent sectional bike
-//   world       sky, sun, fog, verges and a setting chosen by the surface
+//   studio      dark room with softbox reflections (default), see studio.js
+//   engineering dark blueprint grid, transparent sectional bike
+//   world       low sun, haze, verges and a setting chosen by the surface
 const TILE = 18000
+// Low evening sun beyond the far side of the road, in the default view.
+const SUN = [-1700, 1250, -2900]
+
+// Filmic response for every mode: AgX with the contrast and color of a
+// photographic print. Highlights roll off to white instead of clipping.
+T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    vec3 c = pow( AgXToneMapping( color ), vec3( 1. / 2.2 ) );
+    c = max( mix( vec3( dot( c, vec3( .2126, .7152, .0722 ) ) ), c, 1.34 ), 0. );
+    c = mix( c, c * c * ( 3. - 2. * c ), .8 );
+    return pow( c, vec3( 2.2 ) );
+  }`,
+)
 
 let seed = 1
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 
-function canvasTexture(size, paint) {
+// Distant scenery is painted on long strips. A small canvas, enlarged, gives
+// the soft focus of a background behind a sharp subject. The sun is behind it,
+// so the masses are dark with warm upper edges.
+const STRIP = [1536, 192]
+function strip(paint) {
+  const [w, h] = STRIP
   const c = document.createElement('canvas')
-  c.width = c.height = size
-  paint(c.getContext('2d'), size)
-  const t = new T.CanvasTexture(c)
-  t.wrapS = t.wrapT = T.RepeatWrapping
+  c.width = w
+  c.height = h
+  const ctx = c.getContext('2d')
+  paint(ctx, w, h, (x, r, draw) => {
+    for (const i of [-w, 0, w]) if (x + i > -r && x + i < w + r) draw(x + i)
+  })
+  // Shrinking averages the brush strokes away. Canvas filters are not portable.
+  const small = document.createElement('canvas')
+  small.width = w / 4
+  small.height = h / 4
+  const out = small.getContext('2d')
+  out.imageSmoothingQuality = 'high'
+  out.drawImage(c, 0, 0, w / 4, h / 4)
+  const t = new T.CanvasTexture(small)
+  t.wrapS = T.RepeatWrapping
   t.colorSpace = T.SRGBColorSpace
-  t.anisotropy = 8
+  t.anisotropy = 4
   return t
 }
-
-function noiseTexture(base, spread, flecks) {
-  return canvasTexture(256, (ctx, n) => {
-    const img = ctx.createImageData(n, n)
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = (rand() - 0.5) * spread
-      img.data.set([base[0] + v, base[1] + v * 1.1, base[2] + v * 0.7, 255], i)
+const tone = (r, g, b, k, a = 1) => `rgba(${(r * k) | 0},${(g * k) | 0},${(b * k) | 0},${a})`
+const paintings = {
+  // Rounded crowns in overlapping clumps.
+  trees: (ctx, w, h, wrapped) => {
+    for (let i = 0; i < 90; i++) {
+      const size = 26 + rand() * 34,
+        top = h * (0.12 + rand() * 0.42),
+        shade = 0.7 + rand() * 0.5
+      const puffs = Array.from({ length: 34 }, () => [rand() - 0.5, rand(), rand()])
+      wrapped(rand() * w, size * 2, (x) => {
+        ctx.fillStyle = tone(44, 42, 30, shade * 0.6)
+        ctx.fillRect(x - 2, top + size, 4, h)
+        for (const [a, b, d] of puffs) {
+          const y = top + size * (0.3 + b * 1.7)
+          ctx.fillStyle = tone(86, 84, 50, shade * (1.25 - b * 0.85), 0.75)
+          ctx.beginPath()
+          ctx.ellipse(x + a * size * (1.1 + b), y, 5 + d * 9, 4 + d * 6, 0, 0, 7)
+          ctx.fill()
+        }
+      })
     }
-    ctx.putImageData(img, 0, 0)
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = flecks[i % flecks.length]
-      ctx.beginPath()
-      ctx.ellipse(rand() * n, rand() * n, 1 + rand() * 4, 0.6 + rand() * 2, rand() * 6, 0, 7)
-      ctx.fill()
+    ctx.fillStyle = tone(60, 60, 36, 0.7)
+    ctx.fillRect(0, h * 0.86, w, h)
+  },
+  pines: (ctx, w, h, wrapped) => {
+    for (let i = 0; i < 120; i++) {
+      const top = h * (rand() ** 1.4 * 0.55),
+        spread = 13 + rand() * 13,
+        shade = 0.45 + (i / 120) * 0.6
+      const jag = Array.from({ length: 16 }, rand)
+      wrapped(rand() * w, 40, (x) => {
+        ctx.fillStyle = tone(48, 38, 28, shade)
+        ctx.fillRect(x - 1.5, top, 3, h)
+        for (let k = 0; k < 15; k++) {
+          const y = top + (k / 15) * (h * 0.94 - top) * 0.86,
+            half = spread * (0.12 + (k / 15) * 0.95) * (0.7 + jag[k] * 0.6)
+          ctx.fillStyle = tone(58, 70, 48, shade * (1.2 - (k / 15) * 0.55), 0.85)
+          ctx.beginPath()
+          ctx.moveTo(x, y - 9)
+          ctx.lineTo(x + half, y + 8 + jag[k + 1] * 5)
+          ctx.lineTo(x, y + 4)
+          ctx.lineTo(x - half, y + 8 + jag[k] * 5)
+          ctx.fill()
+        }
+      })
     }
-  })
-}
-
-function studioEnvironment(pmrem) {
-  const room = new RoomEnvironment()
-  // Long overhead softboxes give continuous highlights across the fairing.
-  for (const z of [-8, 8]) {
-    const strip = new T.Mesh(
-      new T.BoxGeometry(15, 0.4, 1.3),
-      new T.MeshBasicMaterial({ color: new T.Color(7, 7.2, 7.6) }),
-    )
-    strip.position.set(-1, 15, z)
-    room.add(strip)
-  }
-  // A tall side softbox adds a vertical rim along tanks and fork tubes.
-  const side = new T.Mesh(
-    new T.BoxGeometry(0.4, 9, 3),
-    new T.MeshBasicMaterial({ color: new T.Color(4, 4, 4.2) }),
-  )
-  side.position.set(-14, 6, 0)
-  room.add(side)
-  const env = pmrem.fromScene(room, 0.03).texture
-  room.dispose()
-  return env
+  },
+  scrub: (ctx, w, h, wrapped) => {
+    for (let i = 0; i < 420; i++) {
+      const y = h * (0.55 + rand() * 0.45),
+        r = 6 + rand() * 24,
+        shade = 0.6 + rand() * 0.6,
+        green = rand()
+      wrapped(rand() * w, 30, (x) => {
+        ctx.fillStyle = tone(112 - green * 34, 94, 58, shade, 0.7)
+        ctx.beginPath()
+        ctx.ellipse(x, y, r, r * 0.5, 0, 0, 7)
+        ctx.fill()
+      })
+    }
+    ctx.fillStyle = tone(100, 82, 56, 0.8)
+    ctx.fillRect(0, h * 0.92, w, h)
+  },
+  // Wire mesh is far below one pixel here, so it is a thin veil with posts.
+  fence: (ctx, w, h) => {
+    ctx.fillStyle = 'rgba(70,68,66,.16)'
+    ctx.fillRect(0, h * 0.1, w, h)
+    ctx.fillStyle = 'rgba(54,52,50,.85)'
+    for (let x = 0; x < w; x += w / 16) ctx.fillRect(x, h * 0.06, 5, h)
+    for (const y of [0.1, 0.4, 0.7]) ctx.fillRect(0, h * y, w, 2)
+  },
 }
 
 const skyShader = {
   uniforms: {
-    top: { value: new T.Color(0x3d7bd0) },
-    horizon: { value: new T.Color(0xdfe9f2) },
-    ground: { value: new T.Color(0x6f7766) },
-    sun: { value: new T.Vector3(-0.35, 0.62, 0.45).normalize() },
-    sunColor: { value: new T.Color(1, 0.93, 0.78) },
+    top: { value: new T.Color() },
+    horizon: { value: new T.Color() },
+    ground: { value: new T.Color() },
+    hills: { value: new T.Color() },
+    sun: { value: new T.Vector3(...SUN).normalize() },
+    sunColor: { value: new T.Color(1, 0.66, 0.42) },
     haze: { value: 0 },
+    ridge: { value: 1 },
+    // Extra light behind the camera, only in the reflections.
+    fill: { value: 0 },
   },
   vertexShader: `varying vec3 dir;
     void main(){dir=normalize(position);vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
   fragmentShader: `varying vec3 dir;
-    uniform vec3 top,horizon,ground,sun,sunColor;uniform float haze;
+    uniform vec3 top,horizon,ground,hills,sun,sunColor;uniform float haze,ridge,fill;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
     void main(){
       vec3 d=normalize(dir);float h=d.y;
-      vec3 c=mix(horizon,top,pow(clamp(h,0.,1.),.55));
-      c=mix(c,ground,smoothstep(0.,-.08,h));
-      float s=max(dot(d,sun),0.);
-      c+=sunColor*(pow(s,900.)*14.+pow(s,24.)*.35+pow(s,4.)*.08)*(1.-haze*.7);
-      // Soft fair-weather clouds above the horizon.
-      vec2 uv=d.xz/(h+.12)*1.6;
+      vec3 c=mix(horizon,top,pow(clamp(h*1.15,0.,1.),.62));
+      float s=max(dot(d,sun),0.),clear=1.-haze;
+      c+=sunColor*(pow(s,700.)*10.+pow(s,30.)*.5+pow(s,5.)*.3)*(.12+.88*clear);
+      // Long, thin evening clouds.
+      vec2 uv=d.xz/(max(h,0.)+.16)*vec2(.55,1.7);
       float cl=noise(uv)*.55+noise(uv*2.3)*.3+noise(uv*5.1)*.15;
-      cl=smoothstep(.52-haze*.3,.8,cl)*smoothstep(.02,.2,h);
-      c=mix(c,mix(vec3(1.),horizon*.9,haze),cl*(.75+haze*.25));
-      c=mix(c,horizon*.92,haze*.55*(1.-smoothstep(0.,.5,h)));
+      cl=smoothstep(.46-haze*.2,.8,cl)*smoothstep(.02,.24,h);
+      c=mix(c,mix(horizon*1.12+sunColor*.12*pow(s,3.)*clear,horizon*.74,haze),cl*(.42+haze*.3));
+      // Two hazy ridges close off the horizon.
+      vec2 a=normalize(d.xz+1e-5);
+      float soft=max(fwidth(h),.0025);
+      for(int i=0;i<2;i++){
+        float f=float(i),k=5.+f*4.;
+        float line=ridge*(.075-f*.03)*(.35+noise(a*k+f*7.)*.8+noise(a*k*3.7)*.22);
+        c=mix(c,mix(hills,horizon,.62-f*.24+haze*.2),smoothstep(line+soft,line-soft,h));
+      }
+      c=mix(c,ground,smoothstep(.0,-.05,h));
+      if(fill>0.){
+        // A bright band of open sky over the near side draws clean highlights.
+        float side=smoothstep(-.35,.9,d.z);
+        c+=fill*vec3(.86,.93,1.)*side*(smoothstep(.02,.16,h)*.55+exp(-pow((h-.42)/.11,2.))*2.8);
+      }
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`,
-}
-
-function tree(kind) {
-  const parts = []
-  if (kind === 'pine') {
-    const trunk = new T.CylinderGeometry(45, 80, 1400, 7)
-    trunk.translate(0, 700, 0)
-    parts.push([trunk, 0])
-    for (let i = 0; i < 4; i++) {
-      const cone = new T.ConeGeometry(900 - i * 180, 1700 - i * 200, 9)
-      cone.translate(0, 1500 + i * 900, 0)
-      parts.push([cone, 1])
-    }
-  } else {
-    const trunk = new T.CylinderGeometry(60, 110, 1900, 7)
-    trunk.translate(0, 950, 0)
-    parts.push([trunk, 0])
-    for (const [x, y, z, r] of [
-      [0, 2700, 0, 1150],
-      [520, 2300, 260, 800],
-      [-480, 2400, -200, 850],
-      [100, 3300, -120, 760],
-    ]) {
-      const blob = new T.IcosahedronGeometry(r, 1)
-      blob.translate(x, y, z)
-      parts.push([blob, 1])
-    }
-  }
-  return parts
 }
 
 // Instance a merged prop across three repeating tiles.
@@ -173,7 +222,9 @@ export function makeScenery(scene, renderer) {
     const dome = new T.Mesh(new T.SphereGeometry(100, 32, 16), skyMat.clone())
     dome.material.uniforms = skyMat.uniforms
     s.add(dome)
+    skyMat.uniforms.fill.value = 1.25
     const env = pmrem.fromScene(s, 0.02, 1, 2000).texture
+    skyMat.uniforms.fill.value = 0
     dome.geometry.dispose()
     envCache.set(key, env)
     return env
@@ -187,106 +238,86 @@ export function makeScenery(scene, renderer) {
   scene.add(world)
   const props = new T.Group()
   world.add(props)
-  const grassTex = noiseTexture([92, 118, 62], 40, ['#5d7a3a70', '#a3a86580', '#3e5a2a60'])
-  const dirtTex = noiseTexture([128, 104, 78], 46, ['#5a463370', '#c9b39270', '#3a302460'])
-  const sandTex = noiseTexture([176, 156, 124], 34, ['#8c7a5c70', '#e0d2b070', '#6a5a4460'])
-  const groundMat = new T.MeshStandardMaterial({ map: grassTex, roughness: 0.96, metalness: 0 })
+  // Verge texture from the shared noise: blades or gravel up close, uneven
+  // growth further out, smeared along the road by travel.
+  const verge = {
+    grain: surroundings.grain,
+    shift: { value: 0 },
+    streak: { value: 0 },
+    dry: { value: new T.Color() },
+  }
+  const verged = (color, material = {}) => {
+    const m = new T.MeshLambertMaterial({ color, ...material })
+    m.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, verge)
+      shader.vertexShader =
+        'varying vec2 spot;uniform float shift;\n' +
+        shader.vertexShader.replace(
+          '#include <fog_vertex>',
+          '#include <fog_vertex>\nspot=(modelMatrix*vec4(position,1.)).xz+vec2(shift,0.);',
+        )
+      shader.fragmentShader =
+        `varying vec2 spot;uniform sampler2D grain;uniform float streak;uniform vec3 dry;
+        vec4 blades(vec2 p,float size){vec2 dx=dFdx(p),dy=dFdy(p);dx.x+=streak;return textureGrad(grain,p/size,dx/size,dy/size);}\n` +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float near=blades(spot,900.).b,wide=blades(spot.yx,9000.).a,far=blades(spot,41000.).a;
+          diffuseColor.rgb=mix(diffuseColor.rgb,dry,smoothstep(.35,.65,wide*.6+far*.4))*(.35+near*.9+wide*.4);`,
+        )
+    }
+    m.customProgramCacheKey = () => 'verge'
+    return m
+  }
+  const groundMat = verged(0xffffff)
   const ground = new T.Mesh(new T.PlaneGeometry(90000, 90000).rotateX(-Math.PI / 2), groundMat)
   ground.position.y = -32
-  ground.receiveShadow = true
+  ground.renderOrder = 5
   world.add(ground)
-  for (const t of [grassTex, dirtTex, sandTex]) t.repeat.set(90000 / 2600, 90000 / 2600)
-
-  const bark = new T.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.95 })
-  const leaves = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, flatShading: true })
-  function forest(kind, density, near) {
-    const g = new T.Group()
-    const parts = tree(kind)
-    const trunk = mergeGeometries(parts.filter((p) => !p[1]).map((p) => p[0]))
-    const crown = mergeGeometries(parts.filter((p) => p[1]).map((p) => p[0]))
-    const items = []
-    for (let i = 0; i < density; i++) {
-      const side = rand() > 0.5 ? 1 : -1
-      const z = side * (near + rand() ** 1.6 * 16000)
-      const hue = kind === 'pine' ? 0.3 + rand() * 0.06 : 0.22 + rand() * 0.1
-      items.push({
-        x: rand() * TILE - TILE / 2,
-        z,
-        y: -30,
-        rot: rand() * 6,
-        scale: 0.7 + rand() * 0.7,
-        sy: 0.85 + rand() * 0.4,
-        color: new T.Color().setHSL(hue, 0.42 + rand() * 0.2, 0.2 + rand() * 0.1),
-      })
-    }
-    scatter(g, trunk, bark, items)
-    scatter(g, crown, leaves, items)
-    return g
+  const place = (g, geometry, material, x, y, z) => {
+    const m = new T.Mesh(geometry, material)
+    m.position.set(x, y, z)
+    g.add(m)
+    return m
   }
 
-  // Track furniture: kerb-side armco, tyre walls, marshal boards and a pit wall.
+  // Painted strips on both sides, each with its own repeat length.
+  const strips = []
+  function backdrop(g, name, z, height, period, color) {
+    const map = strip(paintings[name])
+    map.repeat.x = 88000 / period
+    strips.push([map, period])
+    const material = new T.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, side: T.DoubleSide })
+    for (const side of [-1, 1]) {
+      const m = place(g, new T.PlaneGeometry(88000, height), material, 0, height / 2 - 60, side * z)
+      m.userData.still = true
+      m.renderOrder = -z / 1000
+    }
+  }
+
+  // Circuit: gravel trap, concrete wall, catch fence and a distant tree line.
   function track() {
     const g = new T.Group()
-    const rail = new T.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 0.85, roughness: 0.32 })
-    const post = new T.MeshStandardMaterial({ color: 0x777b80, metalness: 0.7, roughness: 0.5 })
+    const wall = new T.MeshLambertMaterial({ color: 0x5f5c58 }),
+      band = new T.MeshLambertMaterial({ color: 0x5f2016 }),
+      joint = new T.MeshLambertMaterial({ color: 0x35332f })
+    const joints = []
     for (const side of [-1, 1]) {
-      const beam = new T.Mesh(new T.BoxGeometry(TILE * 3, 300, 40), rail)
-      beam.position.set(0, 520, side * 7400)
-      beam.castShadow = false
-      g.add(beam)
+      place(g, new T.BoxGeometry(TILE * 3, 780, 260), wall, 0, 360, side * 9200)
+      place(g, new T.BoxGeometry(TILE * 3, 120, 270), band, 0, 690, side * 9200)
+      for (let x = -TILE / 2; x < TILE / 2; x += 3000) joints.push({ x, z: side * 9200 })
     }
-    const posts = []
-    for (let x = -TILE / 2; x < TILE / 2; x += 2000)
-      for (const side of [-1, 1]) posts.push({ x, z: side * 7430, y: 0 })
-    scatter(g, new T.BoxGeometry(90, 900, 90).translate(0, 420, 0), post, posts)
-    // Tyre stacks in alternating colours along the outside of the run-off.
-    const tyre = new T.TorusGeometry(260, 110, 8, 18).rotateX(Math.PI / 2)
-    const stacks = []
-    for (let x = -TILE / 2; x < TILE / 2; x += 560)
-      for (let h = 0; h < 3; h++)
-        stacks.push({
-          x,
-          z: -7050,
-          y: 80 + h * 210,
-          color: new T.Color(Math.floor(x / 560) % 4 ? 0x1b1c1f : 0xe9e9e6),
-        })
-    scatter(g, tyre, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), stacks)
-    // Distance boards and a long sponsor-free hoarding.
-    const boards = []
-    for (let i = 0; i < 3; i++)
-      boards.push({
-        x: -TILE / 2 + 2600 + i * 1400,
-        z: 3500,
-        y: 0,
-        color: new T.Color(i % 2 ? 0xffffff : 0x2156c9),
-      })
-    scatter(
-      g,
-      new T.BoxGeometry(60, 1400, 900).translate(0, 1100, 0),
-      new T.MeshStandardMaterial({ roughness: 0.6 }),
-      boards,
-    )
-    const wall = new T.Mesh(
-      new T.BoxGeometry(TILE * 3, 1000, 260),
-      new T.MeshStandardMaterial({ color: 0xe7e9ec, roughness: 0.75 }),
-    )
-    wall.position.set(0, 470, 9200)
-    g.add(wall)
-    const stripe = new T.Mesh(
-      new T.BoxGeometry(TILE * 3, 140, 270),
-      new T.MeshStandardMaterial({ color: 0xd8321e, roughness: 0.6 }),
-    )
-    stripe.position.set(0, 900, 9200)
-    g.add(stripe)
-    // Gravel trap beside the asphalt run-off.
-    const trap = new T.Mesh(
-      new T.PlaneGeometry(TILE * 3, 3400).rotateX(-Math.PI / 2),
-      new T.MeshStandardMaterial({ map: sandTex, roughness: 1 }),
-    )
-    trap.position.set(0, -28, -4900)
-    trap.receiveShadow = true
-    g.add(trap)
-    g.add(forest('broad', 70, 12000))
+    scatter(g, new T.BoxGeometry(36, 640, 268).translate(0, 310, 0), joint, joints)
+    const boards = [0, 1, 2].map((i) => ({
+      x: -TILE / 2 + 2600 + i * 1400,
+      z: 7900,
+      color: new T.Color(i % 2 ? 0x8f8b82 : 0x1f3c78),
+    }))
+    scatter(g, new T.BoxGeometry(60, 900, 700).translate(0, 900, 0), new T.MeshLambertMaterial(), boards)
+    place(g, new T.PlaneGeometry(TILE * 3, 3000).rotateX(-Math.PI / 2), verged(0x7a6a52), 0, -28, -5200).renderOrder = 4
+    backdrop(g, 'fence', 9600, 3000, 36000, 0xffffff)
+    backdrop(g, 'trees', 21000, 3300, 52000, 0xffffff)
+    backdrop(g, 'trees', 31000, 5400, 83000, 0xd8d0c8)
     return g
   }
 
@@ -304,11 +335,11 @@ export function makeScenery(scene, renderer) {
         z: side * (near + rand() ** 1.4 * spread),
         y: -40,
         rot: rand() * 6,
-        scale: 40 + rand() ** 3 * 520,
-        color: new T.Color().setHSL(0.08, 0.12, 0.3 + rand() * 0.25),
+        scale: 40 + rand() ** 3 * 420,
+        color: new T.Color().setHSL(0.07, 0.16, 0.13 + rand() * 0.13),
       })
     }
-    scatter(g, geo, new T.MeshStandardMaterial({ roughness: 0.92, flatShading: true }), items)
+    scatter(g, geo, new T.MeshLambertMaterial({ flatShading: true }), items)
     return g
   }
 
@@ -316,24 +347,35 @@ export function makeScenery(scene, renderer) {
   const settings = {
     track: track(),
     forest: (() => {
-      const g = forest('pine', 260, 3000)
-      g.add(rocks(60, 4000, 2300))
+      const g = rocks(70, 4000, 2300)
+      backdrop(g, 'pines', 6200, 7400, 31000, 0xb8b0a4)
+      backdrop(g, 'pines', 11500, 8600, 43000, 0xe6dccf)
+      backdrop(g, 'pines', 19000, 10500, 67000, 0xffffff)
       return g
     })(),
     rough: (() => {
-      const g = rocks(180, 9000, 2200)
-      g.add(forest('broad', 45, 7000))
+      const g = rocks(190, 9000, 2200)
+      backdrop(g, 'scrub', 12500, 1500, 37000, 0xffffff)
+      backdrop(g, 'scrub', 24000, 2300, 61000, 0xffffff)
       return g
     })(),
   }
-  for (const g of Object.values(settings)) props.add(g)
+  // Strips repeat on their own length and stay outside the scrolling group.
+  for (const g of Object.values(settings)) {
+    const fixed = new T.Group()
+    for (const m of g.children.filter((m) => m.userData.still)) fixed.add(m)
+    const moving = new T.Group()
+    for (const m of [...g.children]) moving.add(m)
+    g.add(moving, fixed)
+    g.userData.moving = moving
+    props.add(g)
+  }
 
-  // Scenery can pass between the orbit camera and the bike, especially
-  // with the wider camera distance for a rider or split layout. Slice away
-  // near-side track furniture and vegetation, leaving the road intact.
+  // Scenery can pass between the orbit camera and the bike when zoomed out.
+  // Slice away the near side then, leaving the road and ground intact.
   const sightLine = new T.Plane(new T.Vector3(0, 0, -1), 1400)
   props.traverse((mesh) => {
-    if (mesh.isMesh && mesh.geometry.type !== 'PlaneGeometry') mesh.material.clippingPlanes = [sightLine]
+    if (mesh.isMesh && mesh.renderOrder !== 4) mesh.material.clippingPlanes = [sightLine]
   })
 
   // Crash sparks and dust share one particle cloud.
@@ -356,40 +398,47 @@ export function makeScenery(scene, renderer) {
   let current = '',
     currentSetting = ''
   const look = {
-    studio: { env: 0.46, key: 2.1, back: 1.8, hemi: 0, exposure: 1, tone: T.NoToneMapping },
-    engineering: { env: 0.62, key: 1.5, back: 1.4, hemi: 0.35, exposure: 1, tone: T.NoToneMapping },
-    world: { env: 0.85, key: 3.1, back: 0.55, hemi: 0.55, exposure: 1.05, tone: T.ACESFilmicToneMapping },
+    studio: { env: 0.8, key: 1.25, back: 0, hemi: 0, exposure: 1.08 },
+    engineering: { env: 0.55, key: 1.1, back: 0.8, hemi: 0.3, exposure: 0.95 },
+    world: { env: 1.3, key: 2.5, back: 0, hemi: 0, exposure: 0.95 },
   }
-  const fog = new T.Fog(0xdfe9f2, 11000, 32000)
+  const fog = new T.Fog(0x8d7f78, 3500, 40000)
 
+  let sunlight
   function apply(mode, { key, back }) {
+    sunlight = key
     if (!look[mode]) mode = 'studio'
     if (mode === current) return false
     current = mode
     const l = look[mode]
-    renderer.toneMapping = l.tone
+    renderer.toneMapping = T.CustomToneMapping
     renderer.toneMappingExposure = l.exposure
     scene.environmentIntensity = l.env
     key.intensity = l.key
     back.intensity = l.back
     hemi.intensity = l.hemi
-    key.color.set(mode === 'world' ? 0xfff0d8 : 0xfffefa)
+    // Unused lights would still cost time in every pixel.
+    back.visible = l.back > 0
+    hemi.visible = l.hemi > 0
+    key.color.set(mode === 'world' ? 0xffd2ab : 0xfff4e6)
+    key.position.set(...(mode === 'world' ? SUN : [-300, 3700, 800]))
+    key.shadow.intensity = 1
+    back.position.set(-1, 1.6, -3)
+    surroundings.nearby.value = mode === 'world' ? 0 : 1 / 3400
     back.color.set(mode === 'world' ? 0xbcd4ff : 0xe5f1ff)
-    key.shadow.radius = mode === 'world' ? 2 : 3
+    key.shadow.radius = mode === 'world' ? 4.5 : 4
     sky.visible = world.visible = mode === 'world'
     scene.fog = mode === 'world' ? fog : null
     if (mode === 'engineering') {
-      scene.background = new T.Color(0xe9eff6)
+      renderer.setClearColor(0x05080f)
       scene.environment = studioEnv
-      hemi.color.set(0xeaf2ff)
-      hemi.groundColor.set(0x8a95a5)
+      hemi.color.set(0xbcd4ff)
+      hemi.groundColor.set(0x1b2c4a)
     } else if (mode === 'studio') {
-      scene.background = null
+      renderer.setClearColor(0x050506)
       scene.environment = studioEnv
     } else {
       currentSetting = ''
-      hemi.color.set(0xcfe3ff)
-      hemi.groundColor.set(0x5a5540)
     }
     return true
   }
@@ -400,7 +449,8 @@ export function makeScenery(scene, renderer) {
     updateSparks(sim, crashing)
     if (current !== 'world') return
     sightLine.normal.z = cameraZ >= 0 ? -1 : 1
-    sightLine.constant = Math.max(1400, 6000 - Math.abs(cameraZ))
+    // Continuous, so nothing pops while the camera orbits.
+    sightLine.constant = Math.max(1400, 1400 + (3400 - Math.abs(cameraZ)) * 40)
     const setting =
       course === 'curbs' || roadCode <= 1
         ? 'track'
@@ -412,28 +462,37 @@ export function makeScenery(scene, renderer) {
     if (key !== currentSetting) {
       currentSetting = key
       for (const [name, g] of Object.entries(settings)) g.visible = name === setting
-      groundMat.map = setting === 'rough' ? sandTex : setting === 'forest' ? dirtTex : grassTex
-      groundMat.color.set(setting === 'forest' ? 0x9aa07a : 0xffffff)
-      groundMat.needsUpdate = true
+      const [grass, dry] = { track: [0x3c4429, 0x5b5239], forest: [0x33352a, 0x463c30], rough: [0x6b5d49, 0x7f6f58] }[setting]
+      groundMat.color.set(grass)
+      verge.dry.value.set(dry)
       const u = skyMat.uniforms
-      u.haze.value = wet ? 1 : setting === 'rough' ? 0.25 : 0
-      u.top.value.set(wet ? 0x7a8593 : setting === 'rough' ? 0x5f8fc9 : 0x3d7bd0)
-      u.horizon.value.set(wet ? 0xb9c0c8 : setting === 'rough' ? 0xeadfcf : 0xdfe9f2)
-      u.ground.value.set(setting === 'rough' ? 0x9a8468 : 0x5f6a52)
+      const dusk = wet
+        ? [0x474c55, 0x7c7c7f, 0x4c4c4c, 0x4b4f55]
+        : setting === 'rough'
+          ? [0x525a69, 0xa59182, 0x5b4f43, 0x5c4b41]
+          : [0x3f4857, 0x978a84, 0x4a463f, 0x4a4846]
+      ;[u.top, u.horizon, u.ground, u.hills].forEach((c, i) => c.value.set(dusk[i]))
+      u.haze.value = wet ? 1 : setting === 'rough' ? 0.2 : 0
+      u.ridge.value = setting === 'rough' ? 1.9 : 1
       fog.color.copy(u.horizon.value)
-      fog.near = wet ? 6000 : setting === 'forest' ? 8000 : 11000
-      fog.far = wet ? 22000 : 32000
+      fog.near = wet ? 2000 : 3500
+      fog.far = wet ? 30000 : 42000
+      // Cloud hides the sun, so the light turns even and cool.
+      sunlight.color.set(wet ? 0xc9d3e2 : 0xffd2ab)
+      sunlight.intensity = wet ? 0.3 : look.world.key
+      sunlight.shadow.intensity = wet ? 0.45 : 1
       scene.environment = skyEnvironment(key)
-      hemi.groundColor.set(setting === 'rough' ? 0x8a7458 : 0x4f5a3a)
     }
     const shift = ((sim.distance % TILE) + TILE) % TILE
-    props.position.x = -shift
-    const ofs = sim.distance / 2600
-    for (const t of [grassTex, dirtTex, sandTex]) t.offset.x = ofs % 1
+    settings[setting].userData.moving.position.x = -shift
+    for (const [map, period] of strips) map.offset.x = (sim.distance / period) % 1
+    verge.shift.value = sim.distance % 369000
+    verge.streak.value = Math.min(320, Math.abs(sim.speed || 0) * 8)
   }
 
   function updateSparks(sim, on) {
-    sparks.visible = on
+    // three.js hides an object only for a strict false.
+    sparks.visible = !!on
     if (!on) return
     const t = sim.crashAge
     const pos = sparkGeo.attributes.position
