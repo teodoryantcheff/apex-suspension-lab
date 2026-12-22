@@ -240,3 +240,9 @@ test('a lift that rounds to zero still counts as a lift', () => {
   assert.ok(track.some((s) => !s.r.normal))
   assert.equal(verdict('endo', track).title, 'The rear wheel barely lifts')
 })
+
+test('a landing that bottoms both ends names both', () => {
+  const { notes } = verdict('jump', record(preset('Naked sport'), 'jump'), null)
+  assert.match(notes[0].title, /^Both ends bottom out$/)
+  assert.match(notes[0].text, /fork .* at \d\.\d\d s and the shock at \d\.\d\d s/)
+})

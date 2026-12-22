@@ -2378,6 +2378,8 @@ export function makeBike(scene, p) {
       seat: root.localToWorld(toFrame(-260, p.height)),
       bars: handlebar.localToWorld(V(372, 884 + rise, 151)),
       engine: root.localToWorld(toFrame(-50, 392, 195)),
+      pivot: root.localToWorld(pivot.clone()),
+      sprocket: root.localToWorld(toFrame(pivotLocal[0] + 73, p.sprocket)),
       head: state.rider ? rider.root.children[0].localToWorld(V(0, 600, 0)) : null,
     }
   }

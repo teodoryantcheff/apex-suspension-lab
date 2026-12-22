@@ -26,14 +26,16 @@
     </header>
     <main>
       <section id="stage" aria-label="Motorcycle">
-        <div id="viewport"><svg id="overlay"></svg></div>
+        <div id="viewport"></div>
         <div id="scrim"></div>
+        <svg id="overlay"></svg>
         <div id="callouts"></div>
         <div id="sides" hidden>
           <div class="side" data-side="a"></div>
           <div class="side" data-side="b"></div>
         </div>
         <div id="sectionView" hidden></div>
+        <div id="sectionViewB" hidden></div>
         <div id="hud">
           <button id="back" hidden><i data-lucide="arrow-left"></i><span></span></button>
           <h1 id="title" hidden></h1>
@@ -44,7 +46,19 @@
           </div>
           <div id="speedo"><b id="speedNow"></b><small>km/h</small></div>
           <div id="inputsNow"></div>
-          <button id="returnLive" hidden>Back to live ride</button>
+          <button id="returnLive" title="Leave the recording" hidden>Live ride</button>
+          <div class="glass" id="motion" hidden>
+            <button
+              id="magnify"
+              aria-pressed="true"
+              title="Toggle steering magnification. Recorded angles stay unchanged."
+            >
+              Steering ×10
+            </button>
+            <output id="motionValue"></output>
+            <button id="moment" title="Pause at this event"></button>
+          </div>
+          <div id="gauges" aria-label="Suspension"></div>
         </div>
         <div id="viewTools" class="glass">
           <nav id="views" aria-label="Camera">
@@ -94,17 +108,6 @@
         <button id="compare" title="Compare A and B" aria-pressed="false">
           <i data-lucide="columns-2"></i><span>Compare</span>
         </button>
-        <div class="glass" id="motion" hidden>
-          <button
-            id="magnify"
-            aria-pressed="true"
-            title="Toggle steering magnification. Recorded angles stay unchanged."
-          >
-            Steering ×10
-          </button>
-          <output id="motionValue"></output>
-          <button id="moment" title="Pause at this event"></button>
-        </div>
         <dl id="readouts"></dl>
       </section>
       <nav id="rail" aria-label="Settings"></nav>

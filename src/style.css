@@ -203,7 +203,7 @@ main {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - var(--band, 0px));
   pointer-events: none;
 }
 #overlay text {
@@ -227,6 +227,92 @@ main {
   display: block;
   background:
     linear-gradient(90deg, #000b, #0007 220px, #0000 460px), linear-gradient(#000a, #0000 180px 78%, #0008);
+}
+/* The suspension cards and, in steering tests, the bar angle belong to this column,
+   so they can never cover the name or the speed. */
+#gauges {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  pointer-events: none;
+}
+#hud #sectionView {
+  position: static;
+}
+[data-screen='lesson'] #hud {
+  grid-template-columns: auto auto;
+  align-items: start;
+  column-gap: 30px;
+}
+[data-screen='lesson'] #gauges {
+  grid-template-columns: auto auto;
+  margin-top: 0;
+}
+:is([data-screen='bench'], [data-screen='compare']) #hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px;
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 66px;
+  pointer-events: none;
+}
+:is([data-screen='bench'], [data-screen='compare']) #hud > :not(#gauges, #motion) {
+  display: none;
+}
+/* Split, each bike stands to the right of its own damper. The cards have the numbers. */
+[data-screen='compare'] main .cut.slim {
+  overflow: hidden;
+  width: 132px;
+  right: auto;
+}
+[data-screen='compare'] #sectionViewB.slim {
+  left: calc(50% + 16px);
+}
+.cut.slim canvas {
+  width: 228px;
+  max-width: none;
+  clip-path: inset(0 49% 0 0);
+}
+.cut.slim .section-nav button {
+  padding: 0;
+  font-size: 12px;
+}
+[data-screen='compare'] .cut.slim .section-nav::before {
+  display: none;
+}
+/* Which bike a cutaway belongs to. */
+[data-screen='compare'] .cut .section-nav::before {
+  content: 'A';
+  align-self: center;
+  padding: 0 8px;
+  font-weight: 700;
+}
+[data-screen='compare'] #sectionViewB .section-nav::before {
+  content: 'B';
+  color: var(--accent-text);
+}
+/* Beside the open cutaway, and between the two of them in Compare. */
+.cut-open[data-screen='bench'] #hud {
+  right: 276px;
+}
+.cut-open[data-screen='compare'] #motion {
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+}
+[data-screen='bench'] #gauges {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+}
+[data-screen='bench'] .sg {
+  width: 204px;
+}
+[data-screen='compare'] #hud {
+  justify-content: center;
 }
 [data-screen='result'] #scrim,
 [data-screen='lesson'] #scrim {
@@ -286,6 +372,15 @@ main {
 [data-screen='result'] #inputsNow {
   display: block;
 }
+[data-screen='result'] #hud {
+  gap: 6px;
+}
+[data-screen='result'] h1 {
+  font-size: 32px;
+}
+[data-screen='result'] #speedo b {
+  font-size: 58px;
+}
 .bike select {
   font-size: 16px;
 }
@@ -296,6 +391,12 @@ main {
 }
 [data-screen='result'] #returnLive {
   display: none;
+}
+.transport #returnLive {
+  width: auto;
+  padding: 0 12px;
+  background: none;
+  color: var(--soft);
 }
 
 /* Camera and overlays */
@@ -352,20 +453,29 @@ main {
 [data-screen='lesson'] #expand {
   display: none;
 }
+/* In the top bar, between the screens and the setups. The picture and the readings
+   keep the rest. */
 [data-screen='result'] #viewTools,
 [data-screen='lesson'] #viewTools {
   display: flex;
-  left: 36px;
+  left: 384px;
   right: auto;
-  top: auto;
+  top: 13px;
   translate: none;
   width: auto;
+  padding: 4px;
+  border-radius: 13px;
 }
-[data-screen='result'] #viewTools {
-  bottom: 296px;
+:is([data-screen='result'], [data-screen='lesson']) :is(#viewTools nav button, .toggles button) {
+  width: 44px;
+  height: 38px;
+  border-radius: 9px;
 }
-[data-screen='lesson'] #viewTools {
-  bottom: 104px;
+:is([data-screen='result'], [data-screen='lesson']) header {
+  pointer-events: none;
+}
+:is([data-screen='result'], [data-screen='lesson']) header > :not(.spacer) {
+  pointer-events: auto;
 }
 :is([data-screen='result'], [data-screen='lesson'], [data-screen='bench'], [data-screen='compare'])
   :is(#views, .toggles) {
@@ -397,6 +507,9 @@ main {
   border-radius: 8px;
   cursor: pointer;
 }
+.popup label:has(:disabled) {
+  opacity: 0.45;
+}
 .popup label:hover {
   background: var(--hover);
 }
@@ -426,18 +539,32 @@ input[type='checkbox'] {
   margin: 0;
   accent-color: var(--accent);
 }
+#autoLayers {
+  width: 100%;
+  height: 34px;
+  margin-top: 4px;
+  color: var(--accent-text);
+}
+/* Menus open over the bike, away from the readings and the cutaway. */
+[data-screen='ride'] .popup {
+  top: 0;
+}
+[data-screen='ride'].cut-open .popup {
+  right: 342px;
+}
 [data-screen='result'] .popup,
 [data-screen='lesson'] .popup {
+  right: 0;
+  top: 56px;
+}
+:is([data-screen='result'], [data-screen='lesson']).cut-open .popup {
   right: auto;
-  left: 180px;
-  top: auto;
-  bottom: 60px;
+  left: 0;
+}
+[data-screen='lesson'].cut-open .popup {
+  top: 191px;
 }
 #motion {
-  position: absolute;
-  left: 50%;
-  top: 84px;
-  translate: -50%;
   display: flex;
   align-items: center;
   padding: 4px;
@@ -447,6 +574,17 @@ input[type='checkbox'] {
 #motion.plain,
 [data-screen='ride'] #motion {
   display: none;
+}
+[data-screen='result'] #motion {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 212px;
+  margin-top: 8px;
+}
+[data-screen='result'] #motion output {
+  order: -1;
+  padding: 6px 10px 2px;
+  font-size: 24px;
 }
 #motion button {
   height: 32px;
@@ -464,18 +602,33 @@ input[type='checkbox'] {
   display: none;
 }
 
-/* Damper cutaway, clear of the name and the view controls */
-#sectionView {
-  left: 36px;
-  top: 220px;
-}
-[data-screen='result'] #sectionView {
-  left: 330px;
+/* Damper cutaway, on the free side of the picture */
+#sectionView,
+#sectionViewB {
+  right: 102px;
   top: 88px;
 }
-:is([data-screen='bench'], [data-screen='compare']) #sectionView {
+[data-screen='result'] #sectionView {
+  right: 416px;
+}
+[data-screen='lesson'] #sectionView {
+  right: 444px;
+}
+[data-screen='bench'] #sectionView {
+  right: 16px;
+  top: 66px;
+}
+[data-screen='compare'] #sectionView {
+  right: auto;
   left: 16px;
-  top: 68px;
+  top: 66px;
+}
+[data-screen='compare'] #sectionViewB {
+  right: 16px;
+  top: 66px;
+}
+.big #sectionView {
+  right: 16px;
 }
 
 /* Part labels */
@@ -534,8 +687,7 @@ dd {
   font-size: 14px;
   color: var(--muted);
 }
-[data-screen='ride'] #readouts,
-[data-screen='part'] #readouts {
+[data-screen='ride'] #readouts {
   position: absolute;
   left: 60px;
   bottom: 156px;
@@ -544,10 +696,22 @@ dd {
   pointer-events: none;
 }
 [data-screen='part'] #readouts {
+  position: absolute;
   left: 36px;
-  bottom: 128px;
+  bottom: 124px;
   display: grid;
-  gap: 14px;
+  gap: 10px;
+  pointer-events: none;
+}
+/* The bike fills the picture here, so its numbers need their own ground. */
+@media (min-width: 861px) and (min-height: 501px) {
+  [data-screen='part'] #readouts {
+    padding: 11px 14px 12px;
+    border-radius: 14px;
+    background: var(--glass);
+    backdrop-filter: blur(22px);
+    box-shadow: inset 0 0 0 1px var(--hover);
+  }
 }
 
 /* Ride inputs along the bottom */
@@ -978,8 +1142,13 @@ input[type='range']:disabled {
   font-size: 14px;
 }
 :is([data-screen='bench'], [data-screen='compare']) .popup {
-  right: 0;
-  top: 48px;
+  right: auto;
+  left: 0;
+  top: 160px;
+}
+[data-screen='compare'] .popup {
+  left: 264px;
+  top: 52px;
 }
 [data-screen='compare'] #dimensions,
 [data-screen='compare'] #compare {
@@ -999,9 +1168,6 @@ input[type='range']:disabled {
 }
 #compare[aria-pressed='true'] {
   color: var(--accent-text);
-}
-:is([data-screen='bench'], [data-screen='compare']) #motion {
-  top: 68px;
 }
 @media (min-width: 1560px) {
   [data-screen='bench'] .toggles span {
@@ -1190,7 +1356,7 @@ input[type='range']:disabled {
 [data-screen='result'] #details span {
   display: none;
 }
-@media (min-width: 861px) {
+@media (min-width: 861px) and (min-height: 501px) {
   /* Bench: the test on the first row, its chart on the second. */
   [data-screen='bench'] #stripHead {
     flex-wrap: wrap;
@@ -1224,7 +1390,7 @@ input[type='range']:disabled {
 #jumpPick {
   display: none;
 }
-@media (min-width: 861px) and (max-width: 1480px) {
+@media (min-width: 861px) and (min-height: 501px) and (max-width: 1480px) {
   :is([data-screen='bench'], [data-screen='compare']) #jumpPick:not([hidden]) {
     display: block;
   }
@@ -1308,20 +1474,34 @@ input[type='range']:disabled {
 .side {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 66px 24px 20px;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 66px 16px 16px;
   font-size: 17px;
 }
-.side p b {
+.side > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 8px;
+}
+.side p {
+  white-space: nowrap;
+}
+.side > :first-child p b {
   margin-right: 10px;
 }
-.side[data-side='b'] :is(p b, dl div:first-child b) {
+.side[data-side='b'] > :first-child b {
   color: var(--accent-text);
 }
 .side dl {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  text-align: right;
+}
+.side .sg {
+  flex: 1 1 0;
+  width: 0;
+  max-width: 250px;
 }
 
 /* Tests and lessons */
@@ -1375,8 +1555,15 @@ input[type='range']:disabled {
 }
 
 /* Expanded view */
-.big :is(header, #hud, #rail, #setupPanel, #parts, #testbar, #chooseTest, #strip, #reportPanel, #diffPanel, #versusPanel, #readouts, #scrim, #compare, #callouts) {
+.big :is(header, #hud > :not(#gauges, #motion), #rail, #setupPanel, #parts, #testbar, #chooseTest, #strip, #reportPanel, #diffPanel, #versusPanel, #readouts, #scrim, #compare, #callouts) {
   display: none !important;
+}
+.big #hud {
+  left: 16px;
+  top: 66px;
+}
+.big[data-screen='ride'] #hud {
+  top: 24px;
 }
 .big #stage {
   position: fixed !important;
@@ -1515,7 +1702,7 @@ dialog::backdrop {
 }
 
 /* Smaller windows */
-@media (min-width: 861px) and (max-width: 1420px) {
+@media (min-width: 861px) and (min-height: 501px) and (max-width: 1420px) {
   [data-screen='ride'] #controls {
     gap: 0 18px;
   }
@@ -1523,7 +1710,16 @@ dialog::backdrop {
     display: none;
   }
 }
-@media (min-width: 861px) and (max-width: 1240px) {
+@media (min-width: 861px) and (min-height: 501px) and (max-width: 1340px) {
+  .cut-open[data-screen='lesson'] #gauges {
+    grid-template-columns: auto;
+  }
+  [data-screen='lesson'].cut-open .popup {
+    top: 62px;
+    left: 24px;
+  }
+}
+@media (min-width: 861px) and (min-height: 501px) and (max-width: 1240px) {
   [data-screen='ride'] #controls {
     gap: 0 16px;
   }
@@ -1559,7 +1755,7 @@ dialog::backdrop {
     display: none;
   }
   .side {
-    padding-inline: 14px;
+    padding-inline: 10px;
   }
   .side dt {
     font-size: 12px;
@@ -1568,7 +1764,7 @@ dialog::backdrop {
     font-size: 17px;
   }
 }
-@media (min-width: 861px) and (max-height: 800px) {
+@media (min-width: 861px) and (min-height: 501px) and (max-height: 800px) {
   [data-screen='bench'] main,
   [data-screen='compare'] main {
     grid-template-rows: minmax(0, 1fr) 226px;
@@ -1583,8 +1779,12 @@ dialog::backdrop {
     padding: 16px 24px;
     max-height: calc(100% - 76px - 220px);
   }
-  [data-screen='result'] #viewTools {
-    bottom: 220px;
+  [data-screen='result'] #hud {
+    top: 72px;
+    gap: 2px;
+  }
+  [data-screen='result'] #speedo b {
+    font-size: 46px;
   }
   .rp :is(th, td) {
     padding-bottom: 6px;
@@ -1597,6 +1797,49 @@ dialog::backdrop {
   }
   #rail h2 {
     margin-top: 6px;
+  }
+  /* A smaller cutaway and a wider menu leave the readings below them free. */
+  main .cut {
+    width: 214px;
+  }
+  [data-screen='compare'] main .cut {
+    top: 58px;
+    width: 196px;
+  }
+  [data-screen='compare'] main .cut.slim {
+    width: 116px;
+  }
+  .cut.slim canvas {
+    width: 194px;
+  }
+  .side dl > div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .side dt {
+    font-size: 12px;
+  }
+  .side dd b {
+    font-size: 17px;
+  }
+  .popup label {
+    height: 32px;
+  }
+  .cut-open[data-screen='bench'] #hud {
+    right: 238px;
+  }
+  .cut-open[data-screen='part'] #readouts {
+    display: flex;
+    gap: 22px;
+    bottom: 116px;
+    padding-block: 8px 9px;
+  }
+  :is([data-screen='bench'], [data-screen='compare']) #layerMenu {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 372px;
   }
   [data-screen='ride'] #setupPanel {
     height: 92px;
@@ -1612,7 +1855,7 @@ dialog::backdrop {
 }
 
 /* Phones: the picture stays on top and the panels scroll below it. */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-height: 500px) {
   header {
     height: 58px;
     padding: 0 8px 0 14px;
@@ -1648,7 +1891,8 @@ dialog::backdrop {
     top: 58px;
     inset-inline: 0;
     flex: none;
-    height: clamp(290px, 46dvh, 460px);
+    --stage: clamp(330px, 50dvh, 500px);
+    height: var(--stage);
     z-index: 3;
     background: var(--bg);
   }
@@ -1692,8 +1936,18 @@ dialog::backdrop {
     padding: 18px 0 14px;
   }
   #testInfo {
-    flex: 1 0 100%;
+    flex: 1;
     font-size: 13.5px;
+  }
+  #testInfo span {
+    display: none;
+  }
+  #testFoot {
+    z-index: 2;
+    margin-inline: -14px;
+    padding: 12px 14px 14px !important;
+    border-top: 1px solid var(--line);
+    background: var(--bg) !important;
   }
   #testInfo b {
     font-size: 16px;
@@ -1741,22 +1995,90 @@ dialog::backdrop {
     border: 0;
   }
   #viewTools .toggles button {
-    min-width: 0;
-    width: 32px;
-    height: 34px;
-    padding: 0;
+    min-width: 0 !important;
+    width: 32px !important;
+    height: 34px !important;
+    padding: 0 !important;
     border-radius: 8px;
   }
-  #stage #sectionView {
+  #hud :is(h1, #title) {
+    font-size: 22px !important;
+  }
+  #hud #speedo b {
+    font-size: 40px !important;
+  }
+  [data-screen='result'] #hud {
+    row-gap: 4px !important;
+  }
+  [data-screen='result'] #title {
+    margin-top: 10px;
+  }
+  /* Speed and rider inputs share a line, which leaves the bike clear. */
+  [data-screen='result'] #hud {
+    grid-template-columns: auto auto;
+    align-items: baseline;
+    column-gap: 14px !important;
+  }
+  [data-screen='result'] #hud > :is(#back, #title, #motion) {
+    grid-column: 1 / -1;
+  }
+  /* The magnification sits below the tools. */
+  [data-screen='lesson'] #hud {
+    grid-template-columns: auto;
+  }
+  /* The cards get a band of their own below the picture, and the cutaway a panel. */
+  #stage:has(#sides:not([hidden])) {
+    --band: 228px;
+  }
+  #stage:has(#gauges:not([hidden])) {
+    --band: 110px;
+  }
+  /* The close-up of a part fills the picture, so its numbers go below it too. */
+  [data-screen='part'] #stage {
+    --band: 52px;
+  }
+  [data-screen='part'] #stage:has(#gauges:not([hidden])) {
+    --band: 160px;
+  }
+  #viewport {
+    bottom: var(--band, 0px);
+  }
+  #stage > #gauges {
+    position: absolute;
     left: 8px;
-    top: 46px;
+    right: 8px;
+    bottom: 4px;
+    display: flex;
+    margin: 0;
+  }
+  #stage > #gauges .sg {
+    flex: 1 1 0;
+    width: 0;
+  }
+  main > .cut {
+    order: -1;
+    z-index: 1;
+    position: relative !important;
+    inset: auto !important;
+    align-self: center;
+    margin-top: 10px;
+  }
+  main > #stage {
+    order: -2;
   }
   .popup {
+    position: absolute;
+    z-index: 6;
     right: 0 !important;
     left: auto !important;
-    top: 44px !important;
-    bottom: auto !important;
-    max-height: 230px;
+    top: calc(var(--stage) - 6px) !important;
+    width: calc(100vw - 16px);
+    max-height: none;
+  }
+  #layerMenu {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 4px;
   }
   #scrim {
     background: linear-gradient(#000a, #0000 110px 74%, #000b) !important;
@@ -1765,19 +2087,34 @@ dialog::backdrop {
   [data-screen='compare'] #versusPanel {
     padding: 16px 18px;
   }
-  #motion {
-    top: auto !important;
-    bottom: 6px;
+  #hud #motion {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    margin-top: 4px;
     font-size: 12.5px;
     white-space: nowrap;
+  }
+  #hud #motion output {
+    order: 0;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  [data-screen='bench'] #hud,
+  [data-screen='compare'] #hud {
+    right: auto;
+    top: 46px !important;
   }
   :is([data-screen='ride'], [data-screen='part'], [data-screen='bench']) #readouts {
     left: 14px;
     right: 14px;
-    bottom: 6px;
+    bottom: calc(var(--band, 0px) + 6px);
     display: flex;
     justify-content: space-between;
     gap: 10px !important;
+  }
+  [data-screen='part'] #readouts {
+    bottom: calc(var(--band) - 50px);
   }
   #setupPanel #readouts {
     padding: 10px 16px !important;
@@ -1795,11 +2132,23 @@ dialog::backdrop {
     font-size: 12px;
   }
   .side {
-    padding: 48px 12px 8px;
-    font-size: 14px;
+    padding: 48px 6px 6px;
+    font-size: 13px;
   }
-  .side dl div:nth-child(2) {
+  .side > :first-child p b {
+    margin-right: 5px;
+  }
+  .side dl {
     display: none;
+  }
+  .side > div:last-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .side .sg {
+    width: auto;
+    max-width: none;
   }
   /* The parts replace the labels around the bike. */
   [data-screen='ride'] #parts,
@@ -1876,7 +2225,7 @@ dialog::backdrop {
   #compare {
     top: auto !important;
     right: 8px !important;
-    bottom: 8px;
+    bottom: calc(var(--band, 0px) + 8px);
     height: 36px !important;
   }
   #strip {
@@ -1885,6 +2234,29 @@ dialog::backdrop {
   }
   #stripHead {
     flex-wrap: wrap;
+  }
+  /* Right above the chart it moves, so both fit below the picture. */
+  .transport {
+    order: 9;
+    flex: 1 0 70%;
+  }
+  #details {
+    order: 10;
+  }
+  /* What gets the focus must not stop behind the picture. */
+  html {
+    scroll-padding: calc(66px + clamp(330px, 50dvh, 500px)) 0 80px;
+  }
+  [data-screen='tests'],
+  [data-screen='lessons'] {
+    scroll-padding-top: 66px;
+  }
+  /* The last part or section fades out, so it is clear that there are more. */
+  main > :is(#parts, #rail) {
+    mask-image: linear-gradient(90deg, #000 calc(100% - 44px), #0004);
+  }
+  .history #lastEdit {
+    visibility: hidden;
   }
   #jump {
     flex: 1 0 100%;
@@ -1914,6 +2286,7 @@ dialog::backdrop {
     margin-top: 0;
   }
   .page {
+    overflow: visible !important;
     position: static !important;
     padding: 12px 14px 28px !important;
   }
@@ -1930,10 +2303,80 @@ dialog::backdrop {
     padding-left: 16px;
   }
 }
+/* Low windows: the picture needs the height more than the chart does. */
+@media (min-width: 861px) and (min-height: 501px) and (max-height: 700px) {
+  [data-screen='bench'] main,
+  [data-screen='compare'] main {
+    grid-template-rows: minmax(0, 1fr) 178px;
+  }
+  [data-screen='compare'] main .cut.slim {
+    width: 95px;
+  }
+  .cut.slim canvas {
+    width: 152px;
+  }
+  .cut.slim .section-nav button {
+    font-size: 11px;
+  }
+  [data-screen='ride'] #viewTools :is(nav button, .toggles button) {
+    height: 32px;
+  }
+  [data-screen='ride'] #viewTools {
+    top: 44%;
+  }
+  /* The cutaway shows the same values. */
+  .cut-open[data-screen='part'] #readouts {
+    display: none;
+  }
+  [data-screen='result'] #speedo b {
+    font-size: 36px;
+  }
+  [data-screen='result'] #hud {
+    gap: 0;
+  }
+  [data-screen='result'] #motion {
+    margin-top: 4px;
+    flex-direction: row;
+  }
+  [data-screen='result'] #motion output {
+    font-size: 17px;
+  }
+  [data-screen='result'] #hud .sg {
+    padding-block: 6px 7px;
+  }
+}
+/* A phone on its side: the picture scrolls away with the rest. */
+@media (max-height: 500px) {
+  #stage,
+  [data-screen='bench'] #stage,
+  [data-screen='compare'] #stage {
+    position: relative;
+    top: 0;
+  }
+  html {
+    scroll-padding-top: 66px;
+  }
+}
 @media (max-width: 400px) {
   header button {
     padding: 0 7px;
     font-size: 13px;
+  }
+}
+@media (max-width: 370px) {
+  [data-screen='result'] #back span {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  .brand {
+    display: none;
+  }
+  header button {
+    padding: 0 6px;
+  }
+  #viewTools :is(#riderView, #scene) {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1941,7 +2384,7 @@ dialog::backdrop {
     animation-duration: 4s;
   }
 }
-@media (min-width: 861px) {
+@media (min-width: 861px) and (min-height: 501px) {
   /* Leave the recording and its chart readable below a message. */
   :is([data-screen='bench'], [data-screen='compare'], [data-screen='result']) #toast {
     bottom: 300px;

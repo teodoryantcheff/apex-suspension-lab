@@ -8,7 +8,8 @@
     "build": "vite build",
     "test:browser": "node tests/browser.mjs",
     "test:chrome": "node tests/chrome.mjs",
-    "test:workflow": "node tests/workflow.mjs"
+    "test:workflow": "node tests/workflow.mjs",
+    "test:layout": "node tests/layout.mjs"
   },
   "type": "module",
   "dependencies": {

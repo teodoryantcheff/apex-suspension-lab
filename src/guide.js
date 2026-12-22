@@ -11,7 +11,7 @@ const chapters = [
     <h3>Your first experiment</h3>
     <ol>
       <li>Close this guide. On <b>Ride</b>, select <b>Choose a test</b>, pick <b>Emergency braking</b> and press <b>Run</b>.</li>
-      <li>Select <b>Peak dive</b> below the bike to pause when the fork is most compressed. The rings beside the tires show how much grip each one has left.</li>
+      <li>Select <b>Peak dive</b> below the bike to pause when the fork is most compressed. The <b>Front fork</b> card shows how much of its travel is used and how far the fork dived. The rings beside the tires show how much grip each one has left.</li>
       <li>Select <b>Change a setting</b> in the result card. Raise the fork’s spring rate and press <b>Run</b>. The card explains what changed and lists both runs.</li>
     </ol>
     <h3>Where things are</h3>
@@ -24,6 +24,7 @@ const chapters = [
     <p>Set <b>Entry speed</b> in km/h. Throttle, the two brakes and air drag change speed as you ride. Move <b>Lean angle</b> left or right to request a turn. The balance aid steers to reach that angle. Change <b>Road surface</b> and watch grip reserve at the same lean.</p>
     <h3>Open a part</h3>
     <p>Select a label beside the bike to move in on that part. On a phone, use the row of parts below the picture. Choose <b>Whole bike</b> or press Escape to return.</p>
+    <p>Each part suggests a test beside <b>Run</b> that shows it well. Pick another one if you like.</p>
     <h3>More inputs in Bench</h3>
     <p><b>Bench → Rider inputs</b> also has steering trim and <b>Hold entry speed</b>, which isolates a change without drag. <b>Road surface</b> sets the height for Bump test.</p>
     <p>Under <b>Steering &amp; stability</b>, try different steering damper and frame stiffness values in Steering impulse. To steer directly above walking speed, enable <b>Manual bar torque</b>. This replaces lean and trim assistance. Positive torque turns the bars right. Double-click the slider to release it.</p>
@@ -60,11 +61,18 @@ const chapters = [
     <h2>Inspect the motion</h2>
     <p>Drag to orbit. Scroll or pinch to zoom, or use the buttons in the <b>Scene</b> menu. Pick <b>Side</b> for pitch or <b>Front</b> and <b>Rear</b> for lean. <b>Contact</b> cycles through front tire, rear tire and full bike. Expand the view for more room and press Escape to return.</p>
     <h3>Scene and cutaway</h3>
-    <p>The sun button switches between <b>Studio</b>, <b>Engineering</b> and <b>Real world</b>. The real world follows the road surface: an evening track, an overcast one in the wet, or a dirt field. <b>Textured road</b> changes the appearance only. Toggle <b>Rider</b> to see body movement. Open <b>Cutaway</b> and choose <b>Fork</b> or <b>Shock</b> to follow displacement, oil flow, pressure, valve opening and temperature.</p>
+    <p>The sun button switches between <b>Studio</b>, <b>Engineering</b> and <b>Real world</b>. The real world follows the road surface: an evening track, an overcast one in the wet, or a dirt field. <b>Textured road</b> changes the appearance only. Toggle <b>Rider</b> to see body movement. Open <b>Cutaway</b> and choose <b>Fork</b> or <b>Shock</b> to follow displacement, oil flow, pressure, valve opening and temperature. It opens by itself on the settings that change the inside of a damper. In <b>Compare</b>, each bike stands beside its own damper.</p>
     <h3>Read the overlays</h3>
-    <p><b>Suspension travel</b> measures wheel movement from full extension, including sag. It appears in Bench and lessons. Turn on contact patches, lean angle or path and heading to follow a turn.</p>
+    <p>Each screen, part, test and lesson turns on the overlays that explain it. Open <b>Overlays</b> to choose others. Your choice stays until you select <b>Automatic</b>.</p>
+    <h3>Suspension cards</h3>
+    <p>The <b>Front fork</b> and <b>Rear shock</b> cards read wheel travel from full extension, so sag is included.</p>
+    <p><b>Compression</b> means the wheel is moving up toward the bike and <b>Rebound</b> means it is extending. <b>Steady</b> is slower than 10 mm/s.</p>
+    <p>The large figure is the share of travel in use, with millimeters beside it. On the bar, white marks sag, amber marks the deepest point so far and the red end is the last tenth before the stop.</p>
+    <p><b>Dive</b>, <b>Squat</b> and <b>Rise</b> measure the change from rider sag. The last line shows the travel left. It turns to <b>Bottomed out</b> at the end stop and then keeps the time. <b>Topped out</b> means the suspension is fully extended. The scale beside each wheel shows the same travel on the bike.</p>
+    <h3>Forces and grip</h3>
     <p><b>Force vectors</b> show vertical load in green, drive or braking in orange and cornering in blue.</p>
-    <p><b>Friction circles</b> show how forces share grip. Up means drive, down means braking and sideways means cornering. At the rim the tire has used its available grip.</p>`],
+    <p><b>Friction circles</b> show how forces share grip. Up means drive, down means braking and sideways means cornering. At the rim the tire has used its available grip. The figure below is the share in use. The rings in a test show the opposite, the grip that is left.</p>
+    <p><b>Chain &amp; swingarm</b> marks the swingarm pivot and the direction the chain pulls. It opens with <b>Drivetrain</b> and <b>Linkage</b>.</p>`],
   ['Tests & results', 'flag', `
     <h2>Run a repeatable test</h2>
     <p>Open <b>Tests</b>, pick a picture and press <b>Run</b>. Filter by braking, cornering, bumps, wheel lift or stability. Bump test uses your inputs, starting at 30 km/h if entry speed is below 5 km/h. Other tests script the inputs and entry speed.</p>
@@ -73,7 +81,7 @@ const chapters = [
     <h3>Change and repeat</h3>
     <p>Move a slider in the card and the test runs again when you let go. It stays at the same moment. <b>Change something else</b> opens a part, where <b>Run</b> repeats the test. <b>Use as before</b> makes the current setup the new reference. Undo and redo sit below the settings of a part and in Bench. Ctrl+Z works everywhere.</p>
     <h3>Pause and replay</h3>
-    <p>Drag on the chart or use the arrow keys. The step buttons move 10 ms at a time. The solid orange line is the current run and the dashed line is the one before. Choose travel, load, grip, chassis or dampers above the chart. Select a playback speed from 0.02× to 2× to override automatic slow motion.</p>
+    <p>Drag on the chart or use the arrow keys. The step buttons move 10 ms at a time. The solid orange line is the current run and the dashed line is the one before. Choose travel, load, grip, chassis or dampers above the chart. In the travel chart, the dashed red line marks <b>Full travel</b>. Select a playback speed from 0.02× to 2× to override automatic slow motion.</p>
     <p>Live riding keeps the last 12 seconds. Select <b>Ride</b> at the top to leave a result, or <b>Live ride</b> in Bench.</p>
     <h3>Jump to an event</h3>
     <p>The buttons beside the playback controls pause at events such as <b>Peak dive</b>, <b>Turn-in</b> or <b>Landing</b>. In Countersteering and Steering impulse, toggle <b>Steering ×10</b> for true scale. Magnification caps the displayed angle at 25°. Readouts and graphs always use the simulated angle.</p>

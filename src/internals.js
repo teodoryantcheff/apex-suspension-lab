@@ -177,61 +177,34 @@ function chart(ctx, sim, end) {
   text(122, 189, tag, tone[tag], true)
 }
 
-export function internals(host, sim) {
+// `end` is 'f' or 'r'. With `onEnd` the panel offers both, without it the end is fixed.
+// `slim` keeps the drawing and leaves out the numbers beside it.
+export function internals(host, sim, { end = 'f', onEnd, slim = false } = {}) {
   let view = sections.get(host)
   if (!view) {
     host.classList.add('cut')
     host.innerHTML = `<div class="section-nav" role="group" aria-label="Damper cutaway">
       <button data-section="f">Fork</button><button data-section="r">Shock</button>
-      <button data-section="fold" aria-label="Collapse damper cutaway"></button>
     </div><canvas width="456" height="396" role="img"></canvas>`
     const canvas = host.querySelector('canvas'),
       ctx = canvas.getContext('2d')
     ctx.scale(2, 2)
-    const buttons = host.querySelectorAll('button')
-    view = {
-      end: 'f',
-      folded: matchMedia('(max-width:620px)').matches,
-      draw() {
-        const w = view.sim[view.end]
-        if (view.lastEnd !== view.end || view.lastFold !== view.folded) {
-          view.lastEnd = view.end
-          view.lastFold = view.folded
-          for (const b of buttons) {
-            if (b.dataset.section === 'fold') {
-              const label = view.folded ? '+' : '−'
-              if (b.textContent !== label) b.textContent = label
-              b.setAttribute('aria-expanded', !view.folded)
-              b.setAttribute('aria-label', (view.folded ? 'Expand' : 'Collapse') + ' damper cutaway')
-            } else b.setAttribute('aria-pressed', b.dataset.section === view.end)
-          }
-          canvas.hidden = view.folded
-        }
-        if (view.folded) return
-        canvas.setAttribute(
-          'aria-label',
-          (view.end === 'f' ? 'Fork' : 'Shock') +
-            ' internals, ' +
-            format(w.stroke, 1) +
-            ' mm shaft stroke, ' +
-            format(w.hydraulics?.pressure, 1) +
-            ' bar oil pressure',
-        )
-        chart(ctx, view.sim, view.end)
-      },
-    }
+    view = { canvas, ctx, nav: host.firstElementChild }
     host.addEventListener('click', (ev) => {
-      const action = ev.target.closest('button')?.dataset.section
-      if (!action) return
-      if (action === 'fold') view.folded = !view.folded
-      else {
-        view.end = action
-        view.folded = false
-      }
-      view.draw()
+      const next = ev.target.closest('button')?.dataset.section
+      if (next) view.onEnd?.(next)
     })
     sections.set(host, view)
   }
-  view.sim = sim
-  view.draw()
+  const { canvas, ctx, nav } = view
+  view.onEnd = onEnd
+  nav.hidden = !onEnd
+  host.classList.toggle('slim', slim)
+  for (const b of nav.children) b.setAttribute('aria-pressed', b.dataset.section === end)
+  const w = sim[end]
+  canvas.setAttribute(
+    'aria-label',
+    `${end === 'f' ? 'Fork' : 'Shock'} internals, ${format(w.stroke, 1)} mm shaft stroke, ${format(w.hydraulics?.pressure, 1)} bar oil pressure`,
+  )
+  chart(ctx, sim, end)
 }

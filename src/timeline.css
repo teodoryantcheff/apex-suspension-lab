@@ -131,9 +131,10 @@
 .tl-mark text,
 .tl-name,
 .tl-cursor text {
+  /* A solid edge, so dense traces cannot run through the figures. */
   paint-order: stroke;
   stroke: var(--surface);
-  stroke-width: 4px;
+  stroke-width: 9px;
   stroke-linejoin: round;
 }
 .tl-trace {
@@ -231,4 +232,13 @@
   .tl-pick svg {
     top: 13px;
   }
+}
+/* The end of the travel. A line that touches it has bottomed out. */
+.tl-axis path.tl-stop {
+  stroke: var(--bad);
+  stroke-opacity: 0.55;
+  stroke-dasharray: 5 4;
+}
+.tl-axis text.tl-stop {
+  fill: var(--bad);
 }

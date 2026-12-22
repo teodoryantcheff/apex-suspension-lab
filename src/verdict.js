@@ -122,7 +122,7 @@ const phrases = {
     small: 20,
     less: 'The rear gets lighter',
     more: 'The rear keeps more weight',
-    is: (v) => `the rear tire load drops to ${v}`,
+    is: (v) => `the lowest rear tire load is ${v}`,
     noun: 'lowest rear tire load',
   },
   'Lowest front grip reserve': reserve('front'),
@@ -485,8 +485,14 @@ function alone(course, frames) {
     case 'rocks':
     case 'wash': {
       const [f, r] = ['Front', 'Rear'].map((end) => number(cell(`${end} tire off the road`)))
+      // Rough ground lifts the wheels in every run. Each of these tests is about more.
+      const most = Math.round((100 * Math.max(f, r) * HZ) / frames.length)
       const title =
-        f && r
+        course === 'rocks'
+          ? `The hardest hit is ${cell('Peak upward body acceleration')}`
+          : course === 'wash' && most
+            ? `The ${f > r ? 'front' : 'rear'} tire is in the air ${most}% of the time`
+        : f && r
           ? 'Both tires leave the road'
           : f || r
             ? `The ${f ? 'front' : 'rear'} tire leaves the road`
@@ -576,18 +582,26 @@ function sagNote(from, to, versus) {
 }
 const bottoms = (frames, end) => frames.findIndex((s) => !s.crash && s[end].bottom)
 function bottomNote(now, before, versus) {
-  for (const end of ['f', 'r']) {
-    const i = bottoms(now, end)
-    if (i < 0 || (before && bottoms(before, end) >= 0)) continue
-    const [, part] = contact[end]
+  const hits = ['f', 'r']
+    .map((end) => ({ part: contact[end][1], i: bottoms(now, end), new: !before || bottoms(before, end) < 0 }))
+    .filter((hit) => hit.i >= 0 && hit.new)
+  if (!hits.length) return []
+  const side = versus ? ' on B' : ''
+  const contrast = before ? ` ${versus ? 'A' : 'The run before'} does not.` : ''
+  if (hits.length > 1)
     return [
       {
-        title: `The ${part} bottoms out${versus ? ' on B' : ''}`,
-        text: `${i < 2 ? 'It sits on the end stop from the start.' : `It first hits the end stop at ${at(i)}.`}${before ? ` ${versus ? 'A' : 'The run before'} does not.` : ''}`,
+        title: `Both ends bottom out${side}`,
+        text: `The fork first hits its end stop at ${at(hits[0].i)} and the shock at ${at(hits[1].i)}.${contrast}`,
       },
     ]
-  }
-  return []
+  const [{ part, i }] = hits
+  return [
+    {
+      title: `The ${part} bottoms out${side}`,
+      text: `${i < 2 ? 'It sits on the end stop from the start.' : `It first hits the end stop at ${at(i)}.`}${contrast}`,
+    },
+  ]
 }
 
 // `now` and `before` are recordings and `from` and `to` their setups. With

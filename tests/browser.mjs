@@ -53,7 +53,7 @@ try {
   await slide('lean', 40)
   await slide('front', 55)
   await click('#layers')
-  await click('#layerMenu label:nth-child(3)')
+  await click('#layerMenu label:has-text("Friction circles")')
   await click('#views button:last-child')
   await click('#pause')
   await page.waitForFunction(() =>
@@ -94,12 +94,14 @@ try {
   await page.waitForFunction(() => document.querySelector('#scrub').max === '500')
   await slide('scrub', 275)
   await page.waitForFunction(() => document.querySelector('#clock').textContent === '2.75 s')
-  const labels = await page.textContent('#overlay')
-  assert.ok(labels.includes('A · F') && labels.includes('B · F'))
+  // Each side has its own pair of suspension cards.
+  const cards = () => page.locator('.side .sg').allTextContents()
+  assert.equal((await cards()).length, 4)
+  for (const card of await cards()) assert.match(card, /(Front fork|Rear shock).*(Compression|Rebound|Steady)\s*\d+% used\d+ of \d+ mm.*(Dive|Squat|Rise|At sag)/s)
   await click('#next')
   await page.waitForFunction(() => document.querySelector('#clock').textContent === '2.76 s')
   await page.selectOption('#layout', 'ghost')
-  await page.waitForFunction(() => document.querySelector('#overlay').textContent.includes('B · Front'))
+  assert.equal((await cards()).length, 4)
   for (const id of ['#riderView', '#cutaway', '#inspect']) {
     await click(id)
     assert.equal(await page.getAttribute(id, 'aria-pressed'), 'true')

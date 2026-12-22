@@ -38,7 +38,7 @@ try {
       (id) =>
         document.querySelector('#pause').title === 'Resume simulation' &&
         document.querySelector('#motionValue').textContent.startsWith(id),
-      { counter: 'Left', wobble: 'Right', launch: 'Front', endo: 'Rear' }[course],
+      { counter: 'Bars left', wobble: 'Bars right', launch: 'Front', endo: 'Rear' }[course],
     )
     const label = await page.textContent('#motionValue')
     if (course === 'counter' || course === 'wobble') {

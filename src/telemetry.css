@@ -280,7 +280,7 @@ dialog #content:has(> .tm) {
   --c: var(--accent);
 }
 #tm .tm-c1 {
-  --c: var(--info);
+  --c: var(--ink);
 }
 #tm .tm-c2,
 #tm .tm-a,
@@ -437,6 +437,11 @@ dialog #content:has(> .tm) {
 /* Diagnosis */
 #tm > h3 {
   margin: 14px 0 10px;
+}
+#tm .tmModel {
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
 }
 #tm .tmDiag {
   display: grid;

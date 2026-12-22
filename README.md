@@ -4,7 +4,7 @@
 
 Explore motorcycle suspension, steering geometry and tire grip in a WebGL 2 browser. Open `dist/index.html` after building for a standalone offline copy. Three.js generates the motorcycles, rider and terrain. Assets and fonts are bundled. The road scenes use two public domain (CC0) panoramas from [Poly Haven](https://polyhaven.com/). The pictures of the tests are screenshots of the app and illustrate a test without showing your results.
 
-![The Ride screen: a red naked sport motorcycle in a dark studio, with labels that open each part and the ride controls below](assets/ride.webp)
+![The Ride screen: a red naked sport motorcycle in a dark studio, with cards for the fork and shock travel, labels that open each part and the ride controls below](assets/ride.webp)
 
 ## In-app user guide
 
@@ -15,7 +15,7 @@ The guide works offline. Its footer shows the package version, Git commit and co
 ## Change a part and test it
 
 1. **Ride** shows the live motorcycle. Select a label, such as **Front fork**, to move in on that part and open its settings. On a phone, the parts are listed below the picture.
-2. Change a setting, choose a test beside **Run** and press it. To browse all tests as pictures, open **Tests**.
+2. Change a setting and press **Run**. Each part suggests a test that shows it well, and you can choose another one beside **Run**. To browse all tests as pictures, open **Tests**.
 3. The result card explains what changed and lists the runs **Before** and **Now**. The chart draws both, with buttons for events such as **Peak dive**.
 4. Move a slider in the card to run the test again. **Change something else** opens another part. **Compare** puts both setups side by side.
 
@@ -65,8 +65,9 @@ For development, use `npm run dev` and open the URL printed by Vite.
 - Under **Steering & stability**, tune the steering damper and frame stiffness. Manual bar torque removes the lean controller above walking speed. Positive torque turns the bars right. Double-click to zero the input. **Simulate loss of control** disables lift intervention and enables first-impact estimates.
 - **Front fork** and **Rear shock** control the spring, preload, progression and separate compression and rebound damping for each end. Compare static and rider sag, calibrate preload, and adjust fork air gap or rear linkage and shock stroke. Experiment with shim stiffness, seal friction, oil temperature and viscosity, gas pressure and end stops. **Linkage** also exposes the upper eye offset and front sprocket height.
 - The tire groups include pressure, temperature and compound. **Drivetrain** sets gear, power and engine braking. **Body position** sets rider position and drag area. **Chassis** and **Mass & balance** adjust dimensions, masses, ride height, steering and swingarm geometry.
-- Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**: a dark studio, a drawing grid and an evening track or field that follows the road surface. **Cutaway** exposes suspension internals. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. **Contact** cycles through the front tire, rear tire and whole bike. **Dimensions** draws wheelbase, seat height, rake and trail on the bike.
-- In **Overlays**, green arrows show vertical load, orange shows longitudinal force and blue shows cornering force. Friction circles show how braking or drive shares grip with cornering. The rim marks the modeled limit.
+- Drag to orbit and scroll or pinch to zoom. **Rider** shows the articulated rider. The sun menu switches between **Studio**, **Engineering** and **Real world**: a dark studio, a drawing grid and an evening track or field that follows the road surface. **Cutaway** exposes suspension internals. It opens with the damping and internals settings, and stands beside each bike in a comparison. Choose **Fork** or **Shock** on the animated section to see displacement, oil flow, pressure, valve opening and temperature. **Contact** cycles through the front tire, rear tire and whole bike. **Dimensions** draws wheelbase, seat height, rake and trail on the bike.
+- The **Front fork** and **Rear shock** cards show the direction of movement (**Compression**, **Rebound** or **Steady**), the share of wheel travel in use, dive, squat or rise from rider sag, and the travel left before the end stop. They report **Bottomed out** at the stop and keep its time during a replay. The bar marks sag, the deepest point so far and the last tenth of travel. A scale beside each wheel shows the same travel on the bike.
+- Each screen, part, test and lesson turns on the overlays that explain it. **Overlays** adds or removes them and **Automatic** returns to that choice. Labels move aside for panels and menus. **Chain & swingarm** marks the pivot, the swingarm and the direction of the chain. In **Overlays**, green arrows show vertical load, orange shows longitudinal force and blue shows cornering force. Friction circles show how braking or drive shares grip with cornering, and how much of the grip is used. The rim marks the modeled limit.
 - Playback ranges from 0.02× to 2×. Live mode keeps the last 12 seconds. Pause, step or scrub the chart, then resume. Select **Ride** at the top to leave a result, or **Live ride** in Bench. A and B share ride inputs and the same bike class, with independently adjustable setups.
 
 ## Experiments
@@ -98,11 +99,12 @@ npm test
 npx playwright install chromium
 npm run test:browser
 npm run test:workflow
+npm run test:layout
 # Requires an installed copy of Google Chrome
 npm run test:chrome
 ```
 
-The Node tests cover mechanics, air drag, top speed, scenario results, thermal behavior, setup links and files, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The workflow test checks automatic repeats, undo, restored sessions, A and B diagnosis, links and files. It builds in a temporary folder and can run beside the other tests. Its parts also run separately, for example `node tests/workflow.mjs sharing`. The others are `editing`, `comparing`, `live` and `states`. To use a graphics card instead of software rendering, set `CHROMIUM_ARGS`, for example to `--enable-gpu --use-angle=vulkan`. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
+The Node tests cover mechanics, air drag, top speed, scenario results, thermal behavior, setup links and files, loss of control, playback and both configurations of every lesson. The browser test builds the standalone page and runs it with networking disabled. Set `CHROMIUM_PATH` to use an existing Chromium executable. The workflow test checks automatic repeats, undo, restored sessions, A and B diagnosis, links and files. It builds in a temporary folder and can run beside the other tests. Its parts also run separately, for example `node tests/workflow.mjs sharing`. The others are `editing`, `comparing`, `live`, `states` and `reviewed`. To use a graphics card instead of software rendering, set `CHROMIUM_ARGS`, for example to `--enable-gpu --use-angle=vulkan`. The layout test opens every screen in five window sizes, with menus, the cutaway and all overlays, and fails if anything covers a reading. It also builds in a temporary folder. Name window sizes or screens to check only those, as in `npm run test:layout -- phone compare`. The Chrome test drags the paused bike with the mouse, checks the four motion demonstrations and confirms that switching visual scale preserves the steering readout.
 
 ## Cloudflare Pages
 

@@ -12,6 +12,7 @@ export const demos = {
   launch: { camera: 'Side', rate: 0.5, title: 'Peak lift', score: (s) => liftScore(s, 'f'), end: 'f' },
   endo: { camera: 'Side', rate: 0.5, title: 'Peak lift', score: (s) => liftScore(s, 'r'), end: 'r' },
   panic: { camera: 'Side', rate: 1, title: 'Peak dive', score: (s) => s.f.travel },
+  slide: { camera: 'Rear', rate: 1, title: 'Biggest slip', score: (s) => s.r.slip },
   jump: { camera: 'Side', rate: 0.5, title: 'Landing', score: (s) => (s.time > 0.95 ? s.f.travel : -1) },
 }
 export function lift(s, end) {

@@ -1,12 +1,13 @@
 import { lift } from './motion.js'
 import { HZ } from './playback.js'
+import { usable } from './travel.js'
 
 // Outcomes of a finished recording. Every value comes from the recorded frames.
 const deg = 180 / Math.PI
 const peak = (frames, fn) => frames.reduce((best, s) => Math.max(best, fn(s)), -Infinity)
 const seconds = (frames, test) => frames.filter(test).length / HZ
 const reserve = (end) => (frames) => 100 * Math.max(0, 1 - peak(frames, (s) => s[end].use))
-const used = (end) => (frames) => 100 * peak(frames, (s) => s[end].travel / s.p[end + 't'])
+const used = (end) => (frames) => (100 * peak(frames, (s) => s[end].travel)) / usable(frames[0].p, end)
 const airborne = (s) => !s.f.normal && !s.r.normal
 const exitSpeed = (frames) => frames.at(-1).speed * 3.6
 // Time until the travel stays within 2 mm of its final value.

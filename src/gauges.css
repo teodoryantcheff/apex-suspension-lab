@@ -1,0 +1,191 @@
+/* Suspension cards. Text on glass, so they stay readable over any scene. */
+/* The host is measured, so each card knows how much room the pair has. */
+#stage > #gauges,
+.side > div:last-child {
+  container: cards / inline-size;
+}
+.sg {
+  box-sizing: border-box;
+  width: 212px;
+  padding: 10px 14px 11px;
+  border-radius: 14px;
+  background: var(--glass);
+  backdrop-filter: blur(22px);
+  box-shadow: inset 0 0 0 1px var(--hover);
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sg p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--soft);
+}
+.sg p b {
+  font-weight: 550;
+}
+.sg-mode {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-weight: 620;
+}
+.sg-mode svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg[data-mode='Steady'] .sg-mode svg {
+  display: none;
+}
+.sg[data-mode='Compression'] .sg-mode {
+  color: var(--accent-text);
+}
+.sg[data-mode='Rebound'] .sg-mode {
+  color: var(--info);
+}
+.sg[data-mode='Rebound'] .sg-mode svg {
+  rotate: 180deg;
+}
+.sg-main {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  margin: 1px 0 6px;
+  color: var(--muted);
+}
+.sg-main strong {
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+.sg-main small {
+  font-size: 13px;
+}
+.sg-main > span {
+  margin-left: auto;
+  color: var(--soft);
+}
+/* The bar is the whole travel. The last part is where the stop comes in. */
+.sg-bar {
+  position: relative;
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--track) 90%, #ff6b5e66 90%);
+}
+.sg-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% * var(--used, 0));
+  border-radius: inherit;
+  background: var(--accent);
+}
+.sg-bar em,
+.sg-bar u {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 13px;
+  margin-left: -1px;
+  border-radius: 1px;
+}
+.sg-bar em {
+  left: calc(100% * var(--rest, 0));
+  background: var(--ink);
+}
+.sg-bar u {
+  left: calc(100% * var(--peak, 0));
+  background: var(--warn);
+}
+.sg-hit .sg-bar u {
+  background: var(--bad);
+}
+.sg-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  color: var(--ink);
+  font-weight: 560;
+}
+.sg-foot span:last-child {
+  color: var(--soft);
+}
+.sg[data-stop='near'] .sg-foot span:last-child {
+  color: var(--warn);
+}
+.sg[data-stop='top'] .sg-foot span:last-child {
+  color: var(--info);
+}
+.sg-hit .sg-foot span:last-child {
+  color: var(--bad);
+}
+.sg[data-stop='bottom'] {
+  box-shadow: inset 0 0 0 1.5px var(--bad);
+}
+.sg[data-stop='bottom'] .sg-bar i {
+  background: var(--bad);
+}
+.sg[data-stop='bottom'] .sg-foot span:last-child {
+  padding: 0 6px;
+  margin-right: -6px;
+  border-radius: 5px;
+  background: var(--bad);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+/* "Bottomed out", without the second word where the card is narrow. */
+.sg-foot :is(b, i) {
+  font: inherit;
+}
+.sg:not([data-stop='bottom']) .sg-foot i {
+  display: none;
+}
+.sg-side {
+  margin-left: 7px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--active);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+.sg-side:empty {
+  display: none;
+}
+/* Narrow cards, side by side on a phone or in a comparison, keep the essentials. */
+@container cards (max-width: 430px) {
+  .sg {
+    padding: 8px 10px 9px;
+    font-size: 12px;
+  }
+  .sg-main strong {
+    font-size: 21px;
+  }
+  .sg-main small span,
+  .sg-mode svg {
+    display: none;
+  }
+  .sg-foot {
+    gap: 4px;
+  }
+}
+@container cards (max-width: 352px) {
+  .sg {
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+  .sg-foot i {
+    display: none;
+  }
+}

@@ -1,8 +1,9 @@
-import { surfaces } from './physics.js'
+import { sag, surfaces } from './physics.js'
 
 // The settings, arranged the way a rider thinks about the motorcycle. Bench
 // lists the sections. The close-up view shows a part and one group at a time.
-const n = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : '–')
+// Rounding must not leave a minus sign on zero.
+const n = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace(/^-(?=[0.]+$)/, '') : '–')
 const compound = (p) => ['Soft', 'Medium', 'Hard'][p.compound]
 const posture = (p) =>
   p.tuck > 5 ? 'Tucked' : Math.abs(p.hang) > 10 ? 'Hanging off' : Math.abs(p.shift) > 10 ? (p.shift > 0 ? 'Forward' : 'Back') : 'Centered'
@@ -52,54 +53,69 @@ export const sections = {
   rider: { area: 'Rider', title: 'Body position', value: posture, groups: ['body'] },
 }
 
-const wheelTravel = (end) => (s) => ['Travel now', n(s[end].travel), `of ${s.p[end + 't']} mm`]
+const shaft = (end) => (s) => ['Damper speed', n(s[end].hydraulics?.shaft), 'mm/s']
+const springs = (end) => (s) =>
+  `${s.p[end + 'k']} N/mm spring, ${n((100 * sag(s.p, end)) / s.p[end + 't'])}% sag`
 const tireLoad = (end) => (s) => ['Tire load', n(s[end].normal), 'N']
 const oil = (end) => (s) => ['Oil temperature', n(s[end].hydraulics?.heat, 1), '°C']
 const tire = (end) => [
   (s) => ['Pressure now', n(s[end].pressure, 2), 'bar'],
   (s) => ['Temperature', n(s[end].temperature), '°C'],
-  tireLoad(end),
+  // The load is written at the contact patch.
+  (s) => (s[end].normal < 1 ? ['Grip left', 'Lift', ''] : ['Grip left', n(100 * Math.max(0, 1 - s[end].use)), '%']),
 ]
+// `gauge` is the suspension card that belongs to a part and `layer` its overlay. A
+// tab can bring its own overlay, or open the cutaway with `inside`.
+// `test` is offered beside Run, for the part or for one of its tabs.
 // `anchor` names a point from the bike model. `side` places its label on
 // screen: forward (1) or behind (-1), with a rise in fractions of the height.
 export const parts = {
   fork: {
     title: 'Front fork',
     section: 'fork',
+    test: 'panic',
     shot: 'Front fork',
     anchor: 'fork',
     side: 1,
     rise: 0.1,
-    note: (s) => `${n(s.f.travel)} of ${s.p.ft} mm`,
+    gauge: 'f',
+    note: springs('f'),
     tabs: [
       ['Spring', 'f.spring'],
       ['Sag', 'f.sag'],
-      ['Damping', 'f.damping'],
-      ['Internals', 'f.internals'],
-      ['Oil level', 'f.oil'],
+      ['Damping', 'f.damping', { inside: true, test: 'bump' }],
+      ['Internals', 'f.internals', { inside: true, test: 'bump' }],
+      ['Oil level', 'f.oil', { inside: true, test: 'jump' }],
     ],
-    stats: [wheelTravel('f'), oil('f'), tireLoad('f')],
+    stats: [shaft('f'), oil('f'), tireLoad('f')],
   },
   shock: {
     title: 'Rear shock',
     section: 'shock',
+    test: 'bump',
     shot: 'Rear shock',
     anchor: 'shock',
     side: -1,
     rise: 0.09,
-    note: (s) => `${n(s.r.travel)} of ${s.p.rt} mm`,
+    gauge: 'r',
+    note: springs('r'),
     tabs: [
       ['Spring', 'r.spring'],
       ['Sag', 'r.sag'],
-      ['Damping', 'r.damping'],
-      ['Internals', 'r.internals'],
-      ['Linkage', 'linkage'],
+      ['Damping', 'r.damping', { inside: true, test: 'wash' }],
+      ['Internals', 'r.internals', { inside: true }],
+      ['Linkage', 'linkage', { test: 'jump' }],
     ],
-    stats: [wheelTravel('r'), oil('r'), tireLoad('r')],
+    stats: [
+      (s) => ['Shock stroke', n(s.r.stroke), `of ${n(s.p.stroke)} mm`],
+      oil('r'),
+      tireLoad('r'),
+    ],
   },
   frontTire: {
     title: 'Front tire',
     section: 'frontTire',
+    test: 'trail',
     shot: 'Front tire',
     anchor: 'front',
     side: 1,
@@ -114,6 +130,7 @@ export const parts = {
   rearTire: {
     title: 'Rear tire',
     section: 'rearTire',
+    test: 'exit',
     shot: 'Rear tire',
     anchor: 'rear',
     side: -1,
@@ -128,6 +145,7 @@ export const parts = {
   geometry: {
     title: 'Geometry',
     section: 'chassis',
+    test: 'counter',
     shot: 'Side',
     layer: 'Dimensions',
     anchor: 'bars',
@@ -137,7 +155,7 @@ export const parts = {
     note: (s) => `${n(s.rake, 1)}° rake, ${n(s.trail)} mm trail`,
     tabs: [
       ['Chassis', 'chassis'],
-      ['Mass & balance', 'mass'],
+      ['Mass & balance', 'mass', { layer: 'Weight & balance', test: 'panic' }],
     ],
     stats: [
       (s) => ['Rake now', n(s.rake, 1), '°'],
@@ -148,8 +166,10 @@ export const parts = {
   rider: {
     title: 'Rider',
     section: 'rider',
+    test: 'panic',
     shot: '3D',
     rider: true,
+    layer: 'Weight & balance',
     anchor: 'seat',
     side: -1,
     rise: 0.2,
@@ -165,7 +185,11 @@ export const parts = {
   drivetrain: {
     title: 'Drivetrain',
     section: 'drivetrain',
+    test: 'exit',
     shot: 'Drivetrain',
+    // Chain pull works against squat.
+    gauge: 'r',
+    layer: 'Chain & swingarm',
     tabs: [['Engine & gear', 'drive']],
     stats: [
       (s) => ['Speed', n(s.speed * 3.6), 'km/h'],

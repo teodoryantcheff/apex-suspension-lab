@@ -251,7 +251,7 @@ export function report(host, handlers = {}) {
 // with the recordings of A and B and their setups.
 export function versus(host, handlers = {}) {
   host.innerHTML = `<section class="rp rp-versus" aria-label="A and B results"><h2></h2><p aria-live="polite"></p><table></table><div class="rp-note" hidden></div>
-  ${handlers.onDetails ? `<button type="button" class="rp-link">All telemetry${icon(NEXT)}</button>` : ''}</section>`
+  ${handlers.onDetails ? `<button type="button" class="rp-link">All telemetry${icon(NEXT)}</button>` : ''}</section><p class="rp-empty">Choose a test and press Run. The results of A and B appear here.</p>`
   const root = host.firstElementChild
   const $ = (selector) => root.querySelector(selector)
   if (handlers.onDetails) $('.rp-link').onclick = () => handlers.onDetails()
@@ -264,6 +264,7 @@ export function versus(host, handlers = {}) {
     root.setAttribute('aria-busy', !!busy)
     const ready = scenarios[course] && a?.length && b?.length
     root.hidden = !ready
+    root.nextElementSibling.hidden = !!ready
     if (!ready || (shown.course === course && shown.a === a && shown.b === b)) return
     const setups = sides(course, { track: b, previous: a, from: state.from, to: state.to })
     const { title, text, notes, row } = verdict(course, b, a, { ...setups, versus: true })

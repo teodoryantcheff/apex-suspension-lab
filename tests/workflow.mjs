@@ -126,15 +126,8 @@ async function comparing() {
   assert.match(await text(page, '#tmKpis .bad'), /A.*B100/)
   assert.match(await text(page, '#tmResult'), /ResultABB vs AStopping distance[\d.]+ m[\d.]+ m/)
   await click(page, '#close')
-  // The travel headings stay clear of the motion controls.
-  await page.waitForFunction(() => document.querySelector('#overlay').textContent.includes('A · F'))
-  const clear = await page.evaluate(() => {
-    const heading = [...document.querySelectorAll('#overlay text')].find((el) => el.textContent.startsWith('A · F'))
-    const x = heading.previousElementSibling.getBoundingClientRect()
-    const y = document.querySelector('#motion').getBoundingClientRect()
-    return x.left >= y.right || x.top >= y.bottom
-  })
-  assert.ok(clear)
+  // The card shows the fork of the edited side, B, at its stop.
+  await page.waitForFunction(() => /Bottomed/.test(document.querySelector('#gauges .sg').textContent))
   // Closing and restoring the comparison keeps B.
   await click(page, '#keepA')
   assert.equal(await page.isVisible('.comparison'), false)
@@ -144,6 +137,36 @@ async function comparing() {
   assert.equal(await page.inputValue('#fk'), '4')
   await idle(page)
   console.log('Comparison diagnoses both setups')
+}
+
+// Defects a review found once.
+async function reviewed() {
+  const page = await open()
+  // A shock that runs out of stroke early uses all of its travel, on every screen.
+  await go(page, 'bench')
+  await section(page, 'linkage')
+  await slide(page, 'stroke', 30)
+  await run(page, 'jump')
+  await click(page, '#details')
+  await page.waitForFunction(() => document.querySelector('#tmKpis')?.textContent.includes('Travel used'))
+  const used = await page.evaluate(() => [...document.querySelectorAll('#tmKpis .tmKpi')].find((el) => el.textContent.startsWith('Travel used')).textContent)
+  assert.match(used, /100%/)
+  assert.match(await text(page, '#tmResult'), /Peak rear travel used100%/)
+  await click(page, '#close')
+  // Filtering the tests never leaves a hidden one selected.
+  await go(page, 'tests')
+  await click(page, '[data-group="bumps"]')
+  const chosen = await page.inputValue('#scenario')
+  assert.ok(await page.isVisible(`[data-test="${chosen}"]`))
+  // A phone shows Run without scrolling, and its picture scrolls away on its side.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const box = await page.locator('#runScenario').boundingBox()
+  assert.ok(box.y + box.height <= 844)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await go(page, 'ride')
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+  assert.ok(await page.evaluate(() => document.querySelector('#stage').getBoundingClientRect().bottom < 200))
+  console.log('Reviewed defects stay fixed')
 }
 
 async function live() {
@@ -307,7 +330,7 @@ async function states() {
 try {
   // Separate pages do not share state. Two at a time keeps software WebGL usable.
   // Name one or more parts to run only those, for example: npm run test:workflow -- live
-  const parts = { editing, comparing, live, sharing, states }
+  const parts = { editing, comparing, live, sharing, states, reviewed }
   const chosen = process.argv.slice(2).filter((name) => parts[name])
   const queue = chosen.length ? chosen : Object.keys(parts)
   while (queue.length) await Promise.all(queue.splice(0, 2).map((name) => parts[name]()))

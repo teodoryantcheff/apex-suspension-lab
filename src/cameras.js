@@ -4,6 +4,8 @@
 export const shots = {
   '3D': { dir: [0.265, 0.135, 1] },
   Side: { dir: [0, 0.012, 1] },
+  // The other side of the bike, where the chain runs.
+  'Chain side': { dir: [0, 0.012, -1] },
   Front: { dir: [1, 0.11, 0], fit: true },
   Rear: { dir: [-1, 0.11, 0], fit: true },
   'Front fork': { dir: [0.62, 0.1, 1], at: 'fork', offset: [40, 20, 0], size: 760 },
@@ -11,7 +13,8 @@ export const shots = {
   'Front tire': { dir: [0.65, 0.32, 1], at: 'front', offset: [0, -120, 0], size: 490, tire: true },
   'Rear tire': { dir: [-0.65, 0.32, 1], at: 'rear', offset: [0, -120, 0], size: 490, tire: true },
   Steering: { dir: [0.75, 0.42, 1], at: 'bars', offset: [30, 0, 0], size: 720 },
-  Drivetrain: { dir: [-0.12, 0.08, 1], at: 'engine', offset: [-120, 0, 0], size: 900 },
+  // The chain is on the far side.
+  Drivetrain: { dir: [-0.2, 0.1, -1], at: 'engine', offset: [-330, -30, -300], size: 860 },
 }
 const EASE_MS = 750
 const calm = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches

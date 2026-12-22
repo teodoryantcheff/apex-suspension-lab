@@ -2,11 +2,8 @@
 .cut {
   box-sizing: border-box;
   position: absolute;
-  top: 64px;
-  left: 0;
   z-index: 3;
-  width: clamp(242px, 19vw, 264px);
-  max-width: calc(100% - 6px);
+  width: 252px;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -18,9 +15,6 @@
   display: block;
   width: 100%;
   height: auto;
-}
-.cut canvas[hidden] {
-  display: none;
 }
 .cut .section-nav {
   display: flex;
@@ -55,9 +49,4 @@
 .cut .section-nav button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-.cut .section-nav button:last-child {
-  flex: 0 0 30px;
-  padding: 0;
-  font-size: 18px;
 }

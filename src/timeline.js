@@ -1,5 +1,6 @@
 import './timeline.css'
 import { HZ } from './playback.js'
+import { usable } from './travel.js'
 
 // One chart of a recording with a playhead. Paths are built when the recordings,
 // the signal or the size change. Playback only moves the playhead.
@@ -25,7 +26,12 @@ const ends = (name, unit, read, extra) =>
   }))
 const whole = (id, name, unit, read, extra) => ({ id, short: name, name, unit, read, ...extra })
 export const channels = [
-  { id: 'travel', title: 'Travel', signals: ends('travel', 'mm', (w) => w.travel, { zero: true }) },
+  { id: 'travel', title: 'Travel', signals: ends('travel', 'mm', (w) => w.travel, { zero: true }).map((signal) => ({
+      ...signal,
+      // Where the suspension runs out of travel.
+      limit: (s) => usable(s.p, signal.id),
+    })),
+  },
   { id: 'load', title: 'Load', signals: ends('tire load', 'N', (w) => w.normal, { zero: true }) },
   {
     id: 'grip',
@@ -258,18 +264,24 @@ export function timeline(host, { onSeek = () => {}, onChannel = () => {} } = {})
             !taken.some(([a, b]) => from < b + 4 && a - 4 < to),
         )
         if (free) taken.push(free)
-        // Names stand on the time axis, or hang from the top where a line is in the way.
-        const crossed =
+        // Names stand on the time axis, or hang from the top where a line is in the
+        // way. Between the lines is the last resort.
+        const spans =
           free &&
-          drawn.some(({ frames, signal }) =>
-            frames.some((s, k) => {
-              if (x(k) < free[0] || x(k) > free[1]) return false
-              const value = signal.read(s)
-              return value !== null && y(value) > box.bottom - 24
+          drawn.flatMap(({ frames, signal }) =>
+            frames.flatMap((s, k) => {
+              if (x(k) < free[0] - 3 || x(k) > free[1] + 3) return []
+              const values = [signal.read(s), signal.read(frames[k + 1] || s)].filter((v) => v !== null).map(y)
+              return values.length ? [[Math.min(...values), Math.max(...values)]] : []
             }),
           )
+        const clear = (base) => spans.every(([top, low]) => low < base - 13 || top > base + 5)
+        const rows = [box.bottom - 9, box.high]
+        for (let base = box.bottom - 24; base > box.top + 12; base -= 6)
+          if (Math.abs(base - box.high) > 14 || base > box.high) rows.push(base)
+        const base = free && (rows.find(clear) ?? rows[0])
         const text = free
-          ? `<text x="${at + (free[2] === 'start' ? 8 : -8)}" y="${crossed ? box.top + 12 : box.bottom - 9}" text-anchor="${free[2]}">${escape(m.title)}</text>`
+          ? `<text x="${at + (free[2] === 'start' ? 8 : -8)}" y="${base.toFixed(1)}" text-anchor="${free[2]}">${escape(m.title)}</text>`
           : ''
         return `<g class="tl-mark"><title>${escape(m.title)}</title><path d="M${at.toFixed(1)} ${box.top}V${box.bottom}"/>${text}</g>`
       })
@@ -302,6 +314,9 @@ export function timeline(host, { onSeek = () => {}, onChannel = () => {} } = {})
     box = { left, top: 6, width: width - left - right, bottom: height - 26, count }
     const signal = drawn[0].signal
     let [lo, hi] = extent(drawn, signal)
+    // Show the whole travel, so the room left before the stop can be seen.
+    const limits = drawn.map(({ frames, signal }) => signal.limit?.(frames.at(-1)))
+    if (limits[0]) hi = Math.max(hi, 1.16 * Math.max(...limits))
     let grid = ''
     const ticks = []
     if (state.grid) {
@@ -312,12 +327,22 @@ export function timeline(host, { onSeek = () => {}, onChannel = () => {} } = {})
     }
     const x = (i) => box.left + (i / (count - 1)) * box.width
     const y = (v) => box.bottom - ((v - lo) / (hi - lo)) * (box.bottom - box.top)
-    Object.assign(box, { x, y })
+    // Event names hang from the top, or from the travel limit.
+    Object.assign(box, { x, y, high: limits[0] ? y(Math.min(...limits.filter(Boolean))) + 15 : box.top + 12 })
     for (const [v, step] of ticks) {
       const digits = step < 0.1 ? 2 : step < 1 || step === 2.5 ? 1 : 0
       grid += `<path d="M${left} ${y(v).toFixed(1)}H${left + box.width}"/><text x="${left - 9}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${(Math.abs(v) < step / 1e3 ? 0 : v).toFixed(digits)}</text>`
     }
     if (!state.grid && lo < 0 && hi > 0) grid += `<path d="M${left} ${y(0).toFixed(1)}H${left + box.width}"/>`
+    const stops = limits.filter((v, k) => v && limits.findIndex((w) => Math.abs(w - v) < 0.06 * hi) === k)
+    let stopLabel = null
+    stops.forEach((v, k) => {
+      const at = y(v).toFixed(1)
+      grid += `<path class="tl-stop" d="M${left} ${at}H${left + box.width}"/>`
+      if (k) return
+      stopLabel = { left: left + box.width - wide('Full travel', 6.9), width: wide('Full travel', 6.9), middle: y(v) - 8 }
+      grid += `<text class="tl-stop" x="${left + box.width}" y="${(y(v) - 4).toFixed(1)}" text-anchor="end">Full travel</text>`
+    })
     // Time scale
     const seconds = (count - 1) / HZ
     const every =
@@ -365,6 +390,7 @@ export function timeline(host, { onSeek = () => {}, onChannel = () => {} } = {})
         )
         .join('')
     box.names = names.map((name, i) => ({ ...name, el: plot.querySelectorAll('.tl-name')[i] }))
+    if (stopLabel) box.names.push({ ...stopLabel, el: plot.querySelector('text.tl-stop') })
     for (const el of plot.querySelectorAll('.tl-mark text')) {
       const at = +el.getAttribute('x'),
         span = wide(el.textContent, 6.9)

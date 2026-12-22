@@ -421,7 +421,7 @@ dialog #content:has(> .lp) {
   cursor: progress;
 }
 
-@media (min-width: 861px) and (max-height: 820px) {
+@media (min-width: 861px) and (min-height: 501px) and (max-height: 820px) {
   #lesson .ls-top {
     padding-top: 6px;
   }
@@ -467,7 +467,7 @@ dialog #content:has(> .lp) {
   }
 }
 /* Phones: a normal block below the view that scrolls with the page. */
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-height: 500px) {
   #lesson {
     order: 0;
     width: auto;

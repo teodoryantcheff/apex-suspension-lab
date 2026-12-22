@@ -53,6 +53,9 @@ import { telemetry } from './telemetry.js'
 import { demos, lift, peakIndex, visualPose } from './motion.js'
 import { moments } from './moments.js'
 import { diagram } from './overlay.js'
+import { focus, overlays } from './focus.js'
+import { gauges } from './gauges.js'
+import { labelRoom } from './labels.js'
 import { gallery } from './gallery.js'
 import { report, versus, differences } from './report.js'
 import { timeline } from './timeline.js'
@@ -153,21 +156,27 @@ let screen = '',
   benchShot = 'Side',
   shot = '3D',
   lastView = 'ride'
-const small = matchMedia('(max-width: 860px)')
+// Phones, also on their side.
+const small = matchMedia('(max-width: 860px), (max-height: 500px)')
 const hasCanvas = () => !pages.includes(screen)
 
-// What the panels cover, so the camera can frame the bike beside them.
+// What the panels cover, so the camera can frame the bike beside them. The numbers
+// follow the layout in style.css.
 function insets() {
-  if (document.body.classList.contains('big')) return {}
-  if (small.matches) return { top: sideBySide() ? 56 : screen === 'part' || screen === 'result' ? 40 : 20 }
-  const strip = innerHeight < 800 ? 236 : 278
+  if (small.matches) return { top: sideBySide() ? 46 : screen === 'result' ? 104 : screen === 'part' ? 40 : 20 }
+  const cards = shownLayers().Suspension
+  // The cutaway panel and its margin.
+  const cut = cutawayOpen() ? 272 : 0
+  if (document.body.classList.contains('big')) return sideBySide() ? {} : { left: cards ? 240 : 0, right: cut }
+  const strip = innerHeight < 800 ? 220 : 288
   return {
-    ride: { top: 76, bottom: 150, left: 10, right: 70 },
-    part: { top: 40, bottom: 90, left: 120, right: 450 },
-    result: { top: 80, bottom: strip, left: Math.max(200, innerWidth * 0.14), right: 410 },
-    lesson: { top: 80, bottom: 90, left: 30, right: 430 },
-    bench: { top: 60, bottom: 64 },
-    compare: { top: 90, bottom: 90 },
+    ride: { top: 76, bottom: 150, left: 200, right: 70 + cut },
+    part: { top: 40, bottom: 90, left: cut || 150, right: 450 },
+    result: { top: 76, bottom: strip, left: cards ? 262 : 200, right: 410 + cut },
+    lesson: { top: cards ? 196 : 100, bottom: 90, left: 30, right: 440 + cut },
+    bench: { top: cards ? 172 : demos[player.course]?.steering ? 116 : 66, bottom: 50, right: cut },
+    // Split, each bike stands beside its own damper.
+    compare: { top: 66, bottom: 170, ...(cut && (options.layout === 'split' ? { left: innerHeight <= 700 ? 104 : 140 } : { right: cut })) },
   }[screen]
 }
 function frameCamera(glide) {
@@ -210,17 +219,20 @@ function show(next) {
     if (!b) adopt()
     goLive()
   }
+  if (next === 'ride') testPicked = false
   screen = next
   document.body.dataset.screen = next
   for (const el of all('#screens button')) {
     if (el.dataset.go === areas[next]) el.setAttribute('aria-current', 'page')
     else el.removeAttribute('aria-current')
   }
-  $('#layerMenu').hidden = $('#sceneMenu').hidden = true
+  closePopups()
   place('.bike', next === 'tests' ? '#testsBike' : next === 'bench' ? '#railPick' : '#bikeSlot')
   place('#testPick', next === 'part' ? '#testbar' : '#stripHead', true)
   place('#runScenario', next === 'part' ? '#testbar' : next === 'tests' ? '#testFoot' : '#stripHead')
   place('#readouts', next === 'bench' ? '#setupPanel' : '#stage')
+  place('#returnLive', next === 'bench' ? '.transport' : '#hud')
+  arrange()
   const sub = next === 'part' || next === 'result'
   $('#back').hidden = $('#title').hidden = !sub
   $('#back span').textContent = next === 'part' ? 'Whole bike' : 'All tests'
@@ -239,6 +251,13 @@ function show(next) {
   window.scrollTo(0, 0)
   dirty = true
 }
+// Where the cards and the cutaway live. On a phone they sit below the picture.
+function arrange() {
+  place('#gauges', small.matches ? '#stage' : '#hud')
+  place('#sectionView', small.matches ? 'main' : screen === 'part' ? '#hud' : '#stage')
+  place('#sectionViewB', small.matches ? 'main' : '#stage')
+}
+small.addEventListener('change', arrange)
 for (const el of all('[data-go]')) el.onclick = () => show(el.dataset.go)
 $('#chooseTest').onclick = () => show('tests')
 $('#back').onclick = () => show(screen === 'part' ? 'ride' : 'tests')
@@ -323,7 +342,22 @@ function updateSlider(el) {
   el.previousElementSibling.querySelector('output').innerHTML =
     el.value + '<span>' + el.dataset.unit + '</span>'
 }
+// Each part offers the test that shows it best, until the rider picks or runs one.
+let testPicked = false
+function suggestTest() {
+  if (testPicked) return
+  const [, , view = {}] = parts[part].tabs[group]
+  $('#scenario').value = view.test || parts[part].test
+  $('#scenario').title = scenarios[$('#scenario').value][3]
+}
+// On a phone the parts and sections are rows that scroll sideways.
+function reveal(el) {
+  const row = el?.parentElement
+  if (small.matches && row) row.scrollLeft = el.offsetLeft - row.offsetLeft - (row.clientWidth - el.offsetWidth) / 2
+}
 function fields() {
+  reveal($(`#rail [data-section="${section}"]`))
+  if (screen === 'part') reveal($(`#parts [data-part="${part}"]`))
   p = edit && b ? b : a
   activate('#editSetup', edit)
   labelSettings()
@@ -333,6 +367,7 @@ function fields() {
   const id = screen === 'ride' ? 'inputs' : section
   host.className = inPart ? 'inPart' : 'in-' + id
   if (inPart) {
+    suggestTest()
     const { tabs } = parts[part]
     const [title, name] = tabs[group]
     tuning(host, p, title, [name], change)
@@ -399,6 +434,8 @@ $groups.onclick = (e) => {
   group = [...$groups.children].indexOf(button)
   fields()
   $groups.children[group].focus({ preventScroll: true })
+  // The tab can open the cutaway.
+  frameCamera(true)
 }
 function labelSettings() {
   for (const el of all('#rail [data-section]')) {
@@ -441,11 +478,7 @@ function goLive(resume = true) {
 function change(key) {
   if (rideKeys.includes(key) && b) a[key] = b[key] = p[key]
   if (key === 'height') view.setSeat(p, edit)
-  if (screen === 'bench') {
-    if (['rake', 'offset', 'trail', 'base', 'height'].includes(key)) enableLayer('Dimensions')
-    if (['bias', 'cg'].includes(key)) enableLayer('Weight & balance')
-    if (['tuck', 'shift', 'hang'].includes(key)) toggle('rider', true)
-  }
+  if (screen === 'bench' && ['tuck', 'shift', 'hang'].includes(key)) toggle('rider', true)
   const course = request?.course || player.course
   if (course && affectsRun(course, key)) {
     stale = true
@@ -620,10 +653,11 @@ function reset() {
 }
 $('#bike').onchange = reset
 $('#reset').onclick = () => {
-  applyLayers(['Suspension travel'])
+  chosen = {}
   rateChosen = false
   $('#rate').value = '1'
   $('#scenario').value = 'trail'
+  testPicked = false
   options.mode = $('#sceneMode').value = 'studio'
   options.magnify = true
   options.road = $('#asphalt').checked = false
@@ -636,10 +670,12 @@ $('#scenario').innerHTML = Object.entries(scenarios)
   .join('')
 $('#scenario').value = 'trail'
 $('#scenario').onchange = () => {
+  testPicked = true
   $('#scenario').title = scenarios[$('#scenario').value][3]
   if (committed) saveSession()
 }
 $('#scenario').onchange()
+testPicked = false
 $('#rate').innerHTML = [0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 1.5, 2]
   .map((n) => '<option value="' + n + '">' + n + '×</option>')
   .join('')
@@ -664,7 +700,10 @@ function planRun(course) {
 }
 // With `keep`, repeat the scenario from the current position after an edit.
 async function run(course, keep = false) {
-  if (!labSession) commit()
+  if (!labSession) {
+    commit()
+    testPicked = true
+  }
   clearTimeout(settling)
   const current = { course, keep }
   setRequest(current)
@@ -730,7 +769,7 @@ $('#moment').onclick = () => {
 const peaks = new WeakMap() // peak frame of each finished recording
 function showMotion(s) {
   const demo = demos[player.course]
-  const hidden = !demo || !!inspecting || options.cutaway || screen === 'part'
+  const hidden = !demo || !!inspecting || screen === 'part'
   $('#motion').hidden = hidden
   if (hidden) return
   $('#motion').classList.toggle('plain', !demo.steering && !demo.end)
@@ -746,8 +785,8 @@ function showMotion(s) {
     (b ? (edit ? 'B · ' : 'A · ') : '') +
     (demo.steering
       ? Math.abs(angle) < 0.005
-        ? 'Straight'
-        : (angle < 0 ? 'Left ' : 'Right ') + Math.abs(angle).toFixed(2) + '°'
+        ? 'Bars straight'
+        : `Bars ${angle < 0 ? 'left' : 'right'} ${Math.abs(angle).toFixed(2)}°`
       : demo.end
         ? (demo.end === 'f' ? 'Front' : 'Rear') +
           (grounded
@@ -810,6 +849,8 @@ $('#viewPick').onchange = (e) => setCamera(e.target.value)
 function toggle(name, value) {
   options[name] = value
   $(name === 'rider' ? '#riderView' : '#cutaway').setAttribute('aria-pressed', value)
+  // The cutaway panel takes room beside the bike.
+  if (name === 'cutaway' && screen && hasCanvas()) frameCamera(true)
   dirty = true
 }
 $('#riderView').onclick = () => toggle('rider', !options.rider)
@@ -829,68 +870,64 @@ $('#expand').onclick = () => {
   refresh()
   frameCamera(false)
 }
-const layers = {
-  'Suspension travel': true,
-  'Tire contact patches': false,
-  'Friction circles': false,
-  Dimensions: false,
-  'Weight & balance': false,
-  'Rake & trail': false,
-  'Lean angle': false,
-  'Force vectors': false,
-  'Path & heading': false,
-}
+// Every screen brings the overlays that suit it, see focus.js. A choice in the menu
+// holds everywhere until the rider returns to automatic.
+let chosen = {}
 const menu = $('#layerMenu')
-function applyLayers(enabled) {
-  Object.keys(layers).forEach((key, i) => {
-    layers[key] = enabled.includes(key)
-    menu.querySelectorAll('input')[i].checked = layers[key]
-  })
-  $('#dimensions').setAttribute('aria-pressed', layers.Dimensions)
-  dirty = true
+menu.innerHTML =
+  overlays.map((name) => `<label><input type="checkbox">${name}</label>`).join('') +
+  '<button id="autoLayers">Automatic</button>'
+const crowding = ['Dimensions', 'Weight & balance', 'Rake & trail', 'Friction circles', 'Path & heading', 'Chain & swingarm']
+const suited = () => {
+  const { layers, ...rest } = focus({ screen, part, group, section, course: player.course || request?.course })
+  return { ...rest, layers: lessonRun ? lessonRun.lesson.layers : layers }
 }
-const activeLayers = () => Object.keys(layers).filter((key) => layers[key])
-function enableLayer(name) {
-  if (!layers[name]) applyLayers([...activeLayers(), name])
-}
-Object.keys(layers).forEach((name) => {
-  const label = document.createElement('label')
-  label.innerHTML = '<input type="checkbox" ' + (layers[name] ? 'checked' : '') + '>' + name
-  label.firstChild.onchange = (e) => {
-    layers[name] = e.target.checked
-    applyLayers(activeLayers())
-  }
-  menu.append(label)
-})
-$('#dimensions').onclick = () => {
-  layers.Dimensions = !layers.Dimensions
-  applyLayers(activeLayers())
-}
-// Each screen adds what it needs without changing the chosen overlays.
 function shownLayers() {
-  const shown = { ...layers }
-  if (!['bench', 'lesson'].includes(screen)) shown['Suspension travel'] = false
-  if (screen === 'part' && parts[part].layer) shown[parts[part].layer] = true
+  const auto = suited().layers
+  const shown = Object.fromEntries(overlays.map((name) => [name, chosen[name] ?? auto.includes(name)]))
+  // Dimensions already include both.
   if (shown.Dimensions) shown['Rake & trail'] = false
   return shown
+}
+function chooseLayer(name, on) {
+  const before = shownLayers().Suspension
+  if (name) chosen[name] = on
+  else chosen = {}
+  // The suspension cards take room beside the bike.
+  if (shownLayers().Suspension !== before) frameCamera(true)
+  dirty = true
+}
+menu.onchange = (e) => chooseLayer(e.target.parentElement.textContent, e.target.checked)
+$('#autoLayers').onclick = () => chooseLayer()
+$('#dimensions').onclick = () => chooseLayer('Dimensions', !shownLayers().Dimensions)
+let menuShows = ''
+function showLayerMenu(shown, crowded) {
+  const state = JSON.stringify([shown, chosen, crowded])
+  if (state === menuShows) return
+  menuShows = state
+  menu.querySelectorAll('input').forEach((el, i) => {
+    el.checked = shown[overlays[i]]
+    el.disabled = crowded.includes(overlays[i])
+  })
+  $('#autoLayers').hidden = !Object.keys(chosen).length
+  $('#dimensions').setAttribute('aria-pressed', shown.Dimensions)
 }
 const popups = [
   ['#layers', '#layerMenu'],
   ['#scene', '#sceneMenu'],
 ]
-for (const [button, popup] of popups)
-  $(button).onclick = () => {
-    for (const [other, box] of popups) {
-      $(box).hidden = box !== popup || !$(box).hidden
-      $(other).setAttribute('aria-expanded', !$(box).hidden)
-    }
+function openPopup(open) {
+  for (const [button, box] of popups) {
+    $(box).hidden = box !== open
+    $(button).setAttribute('aria-expanded', box === open)
   }
+  // The labels over the bike make room for the menu.
+  dirty = true
+}
+for (const [button, box] of popups) $(button).onclick = () => openPopup($(box).hidden ? box : '')
 function closePopups() {
-  const open = popups.some(([, popup]) => !$(popup).hidden)
-  for (const [button, popup] of popups) {
-    $(popup).hidden = true
-    $(button).setAttribute('aria-expanded', false)
-  }
+  const open = popups.some(([, box]) => !$(box).hidden)
+  if (open) openPopup('')
   return open
 }
 document.addEventListener('click', (e) => {
@@ -1107,10 +1144,14 @@ const rideStats = [
   (s) => ['Ride height', Math.round(s.height), 'mm'],
 ]
 const gripText = (w) => (w.normal < 1 ? 'Lift' : w.use > 1 ? 'Slip' : Math.round((1 - w.use) * 100))
-const sideStats = [
-  (s) => ['Front travel', Math.round(s.f.travel), 'mm'],
-  (s) => ['Rake', s.rake.toFixed(1), '°'],
-  (s) => ['Trail', Math.round(s.trail), 'mm'],
+// What to compare beside the suspension cards depends on the test.
+const pair = {
+  grip: (s) => ['Grip reserve', [s.f, s.r].map(gripText).join(' / '), '%'],
+  geometry: (s) => ['Rake / trail', `${s.rake.toFixed(1)}° / ${Math.round(s.trail)}`, 'mm'],
+  steering: (s) => ['Steering / lean', `${((s.steer * 180) / Math.PI).toFixed(1)}° / ${Math.round(s.lean)}`, '°'],
+}
+const sideStats = (course) => [
+  ['counter', 'wobble'].includes(course) ? pair.steering : course === 'trail' ? pair.geometry : pair.grip,
 ]
 // Rewrite only text that changed, to keep selections and layout calm.
 function writeStats(host, list, s) {
@@ -1143,9 +1184,12 @@ function showReadouts(s) {
     all('#sides .side').forEach((el, i) => {
       const [setup, frame] = i ? [b, player.b] : [a, player.a]
       if (!setup || !frame) return
-      if (!el.firstChild) el.innerHTML = `<p><b>${'AB'[i]}</b><span></span></p><dl></dl>`
-      el.querySelector('span').textContent = nameOf(setup)
-      writeStats(el.lastElementChild, sideStats, frame)
+      if (!el.firstChild) el.innerHTML = `<div><p><b>${'AB'[i]}</b><span></span></p><dl></dl></div><div></div>`
+      const [head, cards] = el.children
+      head.querySelector('span').textContent = nameOf(setup)
+      writeStats(head.lastElementChild, sideStats(player.course), frame)
+      cards.hidden = !shownLayers().Suspension
+      gauges(cards, frame, { frames: player.tracks[i], index: player.position, live: !player.course })
     })
   } else writeStats($('#readouts'), screen === 'part' ? parts[part].stats : rideStats, s)
 }
@@ -1233,7 +1277,7 @@ $('#callouts').onclick = (e) => {
   if (id) openPart(id)
 }
 // Place the part labels around the bike. Returns their leader lines.
-function callouts({ points, project, W, H }, s) {
+function callouts({ points, project, W, H }, s, place) {
   const host = $('#callouts')
   host.hidden = screen !== 'ride' || small.matches || !!sim.crash
   if (host.hidden) return ''
@@ -1271,14 +1315,13 @@ function callouts({ points, project, W, H }, s) {
     for (const label of list) {
       const { el, x, y, toward } = label
       const width = el.offsetWidth || 120
-      const ty = Math.max(floor, Math.min(label.ty, H - area.bottom - 60))
-      floor = ty + 58
-      // Keep clear of the speed readout and the view controls.
-      const lo = (ty < 235 ? 230 : 24) + width,
-        hi = W - 100 - width
-      const tx = toward > 0 ? Math.min(label.tx, hi) : Math.max(label.tx, lo)
+      const wanted = Math.max(floor, Math.min(label.ty, H - area.bottom - 60))
+      floor = wanted + 58
+      const spot = place(el.dataset.part, toward > 0 ? label.tx + 10 : label.tx - 10 - width, wanted - 22, width, 42, 8)
+      const tx = toward > 0 ? spot.x - 10 : spot.x + width + 10,
+        ty = spot.y + 22
       svg += `<path d="M${x} ${y}L${tx} ${ty}" stroke="#fff" stroke-opacity=".5"/><circle cx="${x}" cy="${y}" r="10" fill="#fff" fill-opacity=".18"/><circle cx="${x}" cy="${y}" r="4.5" fill="#fff"/>`
-      el.style.transform = `translate(${toward > 0 ? tx + 10 : tx - 10 - width}px, ${ty - 22}px)`
+      el.style.transform = `translate(${spot.x}px, ${spot.y}px)`
       el.classList.toggle('left', toward < 0)
     }
   }
@@ -1314,37 +1357,102 @@ function preview(frame, settings) {
   }
   return player.paused && !player.review ? { ...frame, p: settings } : frame
 }
+const cutawayOpen = () => options.cutaway || (screen === 'part' && !!suited().inside)
+let cutEnd = 'f'
+function showCutaway(both) {
+  const open = cutawayOpen()
+  document.body.classList.toggle('cut-open', open)
+  const pairs = open && both && screen === 'compare' && !inspecting
+  $('#sectionView').hidden = !open
+  $('#sectionViewB').hidden = !pairs
+  if (!open) return
+  // A part shows its own damper. Elsewhere the panel offers both.
+  const gauge = screen === 'part' && parts[part].gauge
+  const view = {
+    slim: !!pairs && !small.matches,
+    end: gauge || cutEnd,
+    onEnd: gauge
+      ? undefined
+      : (end) => {
+          cutEnd = end
+          dirty = true
+        },
+  }
+  internals($('#sectionView'), pairs ? sim : (edit && player.b) || sim, view)
+  if (pairs) internals($('#sectionViewB'), player.b, view)
+}
+function showGauges(shown) {
+  const host = $('#gauges')
+  host.hidden = !shown.Suspension || screen === 'compare' || !!inspecting
+  if (host.hidden) return
+  const i = edit && player.b ? 1 : 0
+  gauges(host, player.b && i ? player.b : sim, {
+    frames: player.tracks[i],
+    index: player.position,
+    live: !player.course,
+    show: suited().ends,
+    side: player.b ? 'AB'[i] : '',
+  })
+}
+// Everything that lies over the picture, in its coordinates.
+const panels =
+  '#hud > :not(#gauges), .sg, #viewTools, .popup, #compare, .cut, #readouts > div, .side > *, #strip, #setupPanel, #testbar, #parts, #reportPanel, #lesson, .brand, #screens, header > button'
+const labelSpots = [new Map(), new Map()]
+function panelRects() {
+  const origin = $('#viewport').getBoundingClientRect()
+  const rects = []
+  for (const el of all(panels)) {
+    const { left, top, right, bottom } = el.getBoundingClientRect()
+    if (right > left && bottom > top)
+      rects.push({ left: left - origin.left, top: top - origin.top, right: right - origin.left, bottom: bottom - origin.top })
+  }
+  return rects
+}
 function draw() {
   const both = sideBySide() && player.b
   const active = !both && edit && player.b ? player.b : sim
   showMotion((edit && player.b) || sim)
-  const magnify = options.magnify && !inspecting && !options.cutaway
+  const magnify = options.magnify && !inspecting
   const scene = view.render(
     visualPose(preview(active, active === sim ? a : b), magnify),
     both ? visualPose(preview(player.b, b), magnify) : null,
-    { ...options, rider: options.rider || (screen === 'part' && !!parts[part].rider) },
+    { ...options, cutaway: cutawayOpen(), rider: options.rider || (screen === 'part' && !!parts[part].rider) },
   )
-  const sectionHost = $('#sectionView')
-  sectionHost.hidden = !options.cutaway
-  if (options.cutaway) internals(sectionHost, (edit && player.b) || sim)
+  const shown = shownLayers()
+  // Two bikes side by side on a phone have no room for the large drawings.
+  const crowded = both && scene.W < 300 ? crowding : []
+  for (const name of crowded) shown[name] = false
+  showLayerMenu(shown, crowded)
+  showCutaway(both)
+  showGauges(shown)
   $('#sides').hidden = screen !== 'compare' || !both || !!inspecting
-  $('#sides').classList.toggle('ghost', options.layout === 'ghost')
-  const area = { top: 56, bottom: 30, right: 0, ...insets() }
+  const covers = panelRects()
+  const { grip } = suited()
+  // On these screens the top bar and the recording lie over the picture.
+  const over = !small.matches && ['ride', 'part', 'result', 'lesson'].includes(screen) && !document.body.classList.contains('big')
   const describe = (side) => ({
-    layers: shownLayers(),
+    layers: shown,
     side,
-    cutaway: options.cutaway,
     inspecting,
     frames: player.tracks[side === 'B' ? 1 : 0],
     focus: lessonRun?.lesson.focus,
-    headingY: area.top + 20,
-    grip: screen === 'result',
-    // These screens show the same values beside the bike.
-    quiet: ['compare', 'part'].includes(screen),
-    ghost: both && !scene.b ? player.b : null,
-    ...area,
+    place: labelRoom(
+      { left: 6, top: over ? 76 : 6, right: scene.W - 6, bottom: scene.H - (over ? insets().bottom : 6) },
+      side === 'B' ? covers.map((r) => ({ ...r, left: r.left - scene.W, right: r.right - scene.W })) : covers,
+      labelSpots[side === 'B' ? 1 : 0],
+    ),
+    grip,
+    // This screen names the tire and shows the same values beside it.
+    quiet: screen === 'part',
+    // Compare names the bikes in its panels.
+    badge: both && screen !== 'compare' ? side : '',
+    // A close-up is too near for the scale beside the wheel.
+    rulers: screen === 'part' ? [] : ['f', 'r'],
   })
-  let svg = diagram(scene, active, describe(scene.b ? 'A' : '')) + callouts(scene, active)
+  const first = describe(both ? 'A' : '')
+  // Callouts are buttons, so they get the first pick of the free places.
+  let svg = callouts(scene, active, first.place)
+  svg += diagram(scene, active, first)
   if (scene.b)
     svg +=
       `<line x1="${scene.W}" x2="${scene.W}" y1="0" y2="${scene.H}" stroke="#ffffff30"/>` +
@@ -1443,7 +1551,7 @@ async function startLesson(index) {
   if (!labSession) {
     dragging = false
     settle()
-    labSession = { request, stale, a, b, edit, player, options: { ...options }, overlays: activeLayers() }
+    labSession = { request, stale, a, b, edit, player, options: { ...options }, chosen }
   }
   setRequest(null)
   stale = false
@@ -1455,7 +1563,7 @@ async function startLesson(index) {
   b = null
   toggle('cutaway', false)
   toggle('rider', !!lesson.rider)
-  applyLayers(lesson.layers)
+  chosen = {}
   $('#rate').value = String(lesson.speed)
   selectPass(0, true)
   view.build(a)
@@ -1493,14 +1601,14 @@ function selectPass(i, replay) {
 function exitLesson(next) {
   if (!labSession) return
   lessonToken++
-  const { overlays, request: pending } = labSession
+  const { request: pending } = labSession
+  chosen = labSession.chosen
   ;({ a, b, player, edit, stale } = labSession)
   Object.assign(options, labSession.options)
   toggle('rider', options.rider)
   toggle('cutaway', options.cutaway)
   $('#sceneMode').value = options.mode
   $('#rate').value = String(player.rate)
-  applyLayers(overlays)
   labSession = lessonRun = updateLesson = null
   $('#lesson').replaceChildren()
   $('#lesson').hidden = true

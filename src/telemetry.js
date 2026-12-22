@@ -1,6 +1,7 @@
 import './telemetry.css'
 import { scenarios } from './runs.js'
 import { results } from './results.js'
+import { usable } from './travel.js'
 
 // Interactive telemetry for the suspension lab. telemetry(host, state) is called every
 // animation frame while the dialog is open: the DOM skeleton is built once, heavy chart
@@ -251,7 +252,7 @@ function chartSVG(ch, ctx, W) {
         scale = (v) => top + h - ((v - a) / (b - a)) * h
         body += `<text x="${R}" y="${top - 7}" text-anchor="end" class="tmTick">±${num(b, 1)}°</text>`
       }
-      const max = ch.id === 'travel' && p?.[(line.k ? 'r' : 'f') + 't']
+      const max = ch.id === 'travel' && p && usable(p, line.k ? 'r' : 'f')
       if (max && max <= hi) body += `<path d="M${L} ${scale(max).toFixed(1)}H${R}" class="tmLimit"/>`
       for (const side of recordings) {
         const list = side.frames.map((s) => [s.time, line.read(s)])
@@ -406,7 +407,7 @@ function analyse(frames) {
         i,
         'bad',
         'Front bottoming',
-        'The fork reached the end of its stroke. Add front compression (high-speed for bumps), spring rate, preload or oil level.',
+        'The fork reached the end of its stroke. Try more spring rate, or more high-speed compression for a bump, and compare the front travel.',
       )
     if (r.bottom)
       add(
@@ -414,7 +415,7 @@ function analyse(frames) {
         i,
         'bad',
         'Rear bottoming',
-        'The shock used all of its stroke. Increase rear spring rate, preload or high-speed compression.',
+        'The shock used all of its stroke. Try more spring rate, or more high-speed compression for a bump, and compare the rear travel.',
       )
     // Weight transfer alone can unload one end until its spring fully extends it.
     // Damping only affects how quickly that happens. The end stays extended for a
@@ -429,7 +430,7 @@ function analyse(frames) {
         i,
         'info',
         'Front fully extended',
-        'Acceleration moved weight rearward and the spring pushed the fork to full extension. Less drive, less front preload or moving the rider forward keeps some travel in reserve.',
+        'Acceleration moved weight rearward and the spring pushed the fork to full extension. Try moving the rider forward and compare the lowest front load.',
       )
     else if (f.top)
       add(
@@ -437,7 +438,7 @@ function analyse(frames) {
         i,
         'warn',
         'Front topping out',
-        'The fork hit full extension. Add front rebound damping or reduce preload.',
+        'The fork hit full extension. Try more front rebound damping and compare how fast it extends.',
       )
     if (r.top && (s.g < -0.1 || lasting('re')))
       add(
@@ -445,9 +446,9 @@ function analyse(frames) {
         i,
         'info',
         'Rear fully extended',
-        'Braking moved weight forward and the spring pushed the shock to full extension. Gentler braking, less rear preload or moving the rider back keeps some travel in reserve.',
+        'Braking moved weight forward and the spring pushed the shock to full extension. Try moving the rider back and compare the lowest rear load.',
       )
-    else if (r.top) add('rt', i, 'warn', 'Rear topping out', 'The shock fully extended. Add rear rebound damping.')
+    else if (r.top) add('rt', i, 'warn', 'Rear topping out', 'The shock fully extended. Try more rear rebound damping and compare how fast it extends.')
     if (f.normal / total < 0.03 && r.normal > 0.5 * total && s.g > 0.05)
       add(
         'wh',
@@ -462,7 +463,7 @@ function analyse(frames) {
         i,
         'warn',
         'Stoppie',
-        'The rear tire unloaded under braking. Brake more progressively or move the rider back.',
+        'The rear tire unloaded under braking. Try moving the rider back and compare the rear load.',
       )
     if (f.normal < 1 && r.normal < 1) add('air', i, 'info', 'Airborne', 'Both tires left the road.')
     else if ((f.normal < 1 || r.normal < 1) && Math.abs(s.g) <= 0.05)
@@ -471,7 +472,7 @@ function analyse(frames) {
         i,
         'info',
         (f.normal < 1 ? 'Front' : 'Rear') + ' wheel unloaded',
-        'The tire lost contact over the bump. Less rebound or compression damping helps it follow the road.',
+        'The tire lost contact over the bump. Try less compression damping and compare the time off the road.',
       )
     if (f.use > 1.02 && Math.abs(s.lateral) > 0.15)
       add(
@@ -479,7 +480,7 @@ function analyse(frames) {
         i,
         'bad',
         'Front washout risk',
-        'Front grip demand exceeded the friction circle while cornering. Reduce lean or front braking, warm the tire or check pressure.',
+        'Front grip demand exceeded the friction circle while cornering. Compare the same corner with less front brake or a warmer tire.',
       )
     else if (f.use > 1.02)
       add(
@@ -487,7 +488,7 @@ function analyse(frames) {
         i,
         'bad',
         'Front tire saturated',
-        'Front braking demand exceeded available grip (lock-up risk). Brake more progressively.',
+        'Front braking demand exceeded available grip (lock-up risk). Compare a softer compound or the grip of another road surface.',
       )
     if (r.use > 1.02 && (Math.abs(s.sideSpeed || 0) > 0.3 || Math.abs(s.lateral) > 0.15))
       add(
@@ -495,7 +496,7 @@ function analyse(frames) {
         i,
         'bad',
         'Rear slide risk',
-        'The rear exceeded its grip while cornering. Reduce throttle or lean, or soften rear rebound to keep the tire loaded.',
+        'The rear exceeded its grip while cornering. Compare the same corner with less throttle or less rear rebound damping.',
       )
     else if (r.use > 1.02)
       add(
@@ -524,7 +525,7 @@ function analyse(frames) {
       Math.max(0, i),
       'info',
       'Brake dive',
-      `Front compressed ${num(st.fMax - sagF)} mm under braking. More front low-speed compression or spring reduces dive.`,
+      `Front compressed ${num(st.fMax - sagF)} mm under braking. Try a stiffer spring or more low-speed compression and compare the dive.`,
     )
   }
   return { ev, stats: st }
@@ -570,7 +571,7 @@ function skeleton(host) {
   <div id="tmCharts"></div>
   <div class="tmScrub"><button class="tmStep" data-step="-10" aria-label="Back 0.1 s">‹‹</button><button class="tmStep" data-step="-1" aria-label="Back one frame">‹</button>
     <input type="range" id="tmScrub" min="0" max="0" value="0" aria-label="Scrub time"/><button class="tmStep" data-step="1" aria-label="Forward one frame">›</button><button class="tmStep" data-step="10" aria-label="Forward 0.1 s">››</button><output id="tmTime"></output></div>
-  <h3>Diagnosis</h3><div id="tmDiag" class="tmDiag"></div>
+  <h3>Diagnosis</h3><p class="tmModel">Estimates of this model, for comparing setups. They are not advice for a real motorcycle.</p><div id="tmDiag" class="tmDiag"></div>
   <h3>Readout at cursor</h3><div id="numbers"></div>
 </div>`
   return host.firstElementChild
@@ -771,7 +772,7 @@ function renderKpis(host, sides) {
     const state = worst ? `<em>${states[worst - 1]}</em>` : ''
     return `<div class="tmKpi ${cls}"><small>${title}</small>${values}<span>${sub}</span>${state}</div>`
   }
-  const used = ([, s, ana], e) => Math.round((100 * ana.stats[e + 'Max']) / s.p[e + 't'])
+  const used = ([, s, ana], e) => Math.round((100 * ana.stats[e + 'Max']) / usable(s.p, e))
   const both = (fn) => sides.map(fn).join(' / ')
   host.querySelector('#tmKpis').innerHTML =
     tile('Speed', ([, s]) => num(s.speed * 3.6) + ' km/h', 'pitch ' + both(([, s]) => num(s.pitch * deg, 1) + '°')) +
@@ -786,7 +787,7 @@ function renderKpis(host, sides) {
       ['Near the stroke limit', 'At the stroke limit'],
     ) +
     tile(
-      'Peak grip',
+      'Peak grip demand',
       ([, , { stats }]) => pct(stats.fUse) + ' / ' + pct(stats.rUse),
       'front / rear',
       ([, , { stats }]) => {

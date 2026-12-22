@@ -56,7 +56,13 @@ export function gallery(host, { current = '', busy = false, onSelect = () => {} 
     for (const el of filters) el.setAttribute('aria-pressed', el.dataset.group === group)
     buttons.forEach((el, i) => (el.hidden = !!group && !tiles[i][2].split(' ').includes(group)))
   }
-  for (const el of filters) el.onclick = () => show(el.dataset.group)
+  for (const el of filters)
+    el.onclick = () => {
+      show(el.dataset.group)
+      // Run always starts a test that can be seen.
+      const seen = buttons.filter((tile) => !tile.hidden)
+      if (!seen.some((tile) => tile.dataset.test === state.current)) onSelect(seen[0].dataset.test)
+    }
   buttons.forEach((el) => (el.onclick = () => onSelect(el.dataset.test)))
   let state = { current: null, busy: null }
   function update(next) {
