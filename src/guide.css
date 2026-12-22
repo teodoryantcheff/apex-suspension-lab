@@ -1,80 +1,130 @@
+/* User guide. The #guide rule belongs to the header button that opens it. */
 @media (max-width: 1120px) {
   #guide span {
     display: none;
   }
 }
 dialog:has(#userGuide) {
-  width: min(840px, 94vw);
+  width: min(860px, 94vw);
   max-width: 96vw;
-  height: min(640px, 91dvh);
+  height: min(660px, 91dvh);
   max-height: 94dvh;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 dialog[open]:has(#userGuide) {
   display: flex;
   flex-direction: column;
 }
-#content:has(#userGuide) {
-  padding: 0;
-  min-height: 0;
+dialog:has(#userGuide) > :first-child {
+  flex: none;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+dialog #content:has(> #userGuide) {
   flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+#userGuide,
+#userGuide * {
+  box-sizing: border-box;
 }
 #userGuide {
   height: 100%;
   display: grid;
   grid-template-columns: 215px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
+  background: var(--surface);
+  color: var(--ink);
 }
 #userGuide nav {
+  display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 16px 12px;
-  background: #f7f8f9;
+  align-items: stretch;
+  gap: 2px;
+  padding: 14px 10px;
   border-right: 1px solid var(--line);
   overflow-y: auto;
 }
 #userGuide select {
   display: none;
 }
-#content #userGuide button {
-  justify-content: flex-start;
+#userGuide button {
+  display: flex;
   flex-shrink: 0;
-  font-size: 13px;
+  align-items: center;
+  justify-content: flex-start;
   gap: 10px;
+  width: 100%;
+  height: 38px;
   margin: 0;
-  border: none;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--soft);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#userGuide button:hover {
+  background: var(--hover);
 }
 #userGuide button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
   color: var(--muted);
 }
 #userGuide button[aria-current='true'] {
-  background: #ffebe0;
-  color: #a63605;
+  background: var(--active);
+  color: var(--ink);
+  font-weight: 650;
 }
 #userGuide button[aria-current='true'] svg {
-  color: #ce4206;
+  color: var(--ink);
+}
+#userGuide :is(button, select, article, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 #userGuide article {
+  min-width: 0;
   overflow-y: auto;
-  padding: 26px 30px;
+  padding: 24px 30px;
 }
 #userGuide article:focus-visible {
-  outline: 2px solid var(--accent);
   outline-offset: -3px;
 }
 #userGuide h2 {
-  font-size: 22px;
-  letter-spacing: -0.7px;
   margin: 0 0 10px;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
-#content #userGuide article :is(p, li) {
-  color: #4c515a;
-  font-size: 14px;
-  line-height: 1.55;
+#userGuide h3 {
+  margin: 22px 0 8px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+}
+#userGuide article :is(p, li) {
+  max-width: 66ch;
   margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--soft);
 }
 #userGuide article b {
   color: var(--ink);
-  font-weight: 630;
+  font-weight: 650;
 }
 #userGuide ol {
   list-style: none;
@@ -82,8 +132,8 @@ dialog[open]:has(#userGuide) {
   margin: 10px 0 18px;
 }
 #userGuide li {
-  padding-left: 35px;
   position: relative;
+  padding-left: 35px;
 }
 #userGuide li::before {
   content: counter(list-item);
@@ -93,14 +143,17 @@ dialog[open]:has(#userGuide) {
   line-height: 23px;
   text-align: center;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 650;
   border-radius: 50%;
-  color: #a63605;
-  background: #ffebe0;
+  color: var(--ink);
+  background: var(--active);
 }
-#content #userGuide article .caveat {
-  font-size: 12px;
-  margin: 16px 0 0;
+#userGuide article .caveat {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 13px;
 }
 #userGuide footer {
   grid-column: 1 / -1;
@@ -108,7 +161,7 @@ dialog[open]:has(#userGuide) {
   flex-wrap: wrap;
   gap: 6px 12px;
   justify-content: space-between;
-  padding: 15px 24px;
+  padding: 13px 24px;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 12px;
@@ -117,10 +170,10 @@ dialog[open]:has(#userGuide) {
   font-weight: 600;
   color: var(--ink);
   text-underline-offset: 3px;
-  text-decoration-color: #b6bbc3;
+  text-decoration-color: var(--muted);
 }
 #userGuide a:hover {
-  color: #ba3c05;
+  color: var(--accent-text);
 }
 #userGuide footer svg {
   width: 14px;
@@ -138,17 +191,29 @@ dialog[open]:has(#userGuide) {
   #userGuide select {
     display: block;
     appearance: auto;
-    margin: 10px 16px;
-    padding: 0 10px;
     width: calc(100% - 32px);
+    height: 40px;
+    margin: 12px 16px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--raised);
+    color: var(--ink);
+    font: inherit;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  #userGuide option {
+    background: var(--raised);
+    color: var(--ink);
   }
   #userGuide article {
-    padding: 10px 16px 18px;
+    padding: 8px 16px 18px;
   }
   #userGuide footer {
     padding: 10px 16px;
   }
   #userGuide h2 {
-    font-size: 19px;
+    font-size: 20px;
   }
 }

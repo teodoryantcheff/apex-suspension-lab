@@ -6,13 +6,11 @@ import { results } from './results.js'
 // animation frame while the dialog is open: the DOM skeleton is built once, heavy chart
 // geometry is cached per data set and only the cursor and readouts update per frame.
 
-const W = 460,
-  L = 56,
-  R = 456,
-  PW = R - L
+// Plot margins in pixels. Each chart is drawn at its own width so that text keeps its size.
+const L = 40,
+  EDGE = 4
 const G = 9.81
 const deg = 180 / Math.PI
-const COL = { f: '#fa550f', r: '#25262a', b: '#2f7de1', x: '#14a37f' }
 
 const num = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : '—')
 const pct = (v) => (Number.isFinite(v) ? Math.round(v * 100) + '%' : '—')
@@ -59,9 +57,9 @@ const CHANNELS = [
     title: 'Acceleration',
     unit: 'g',
     single: [
-      ['Long.', (s) => s.g, COL.f],
-      ['Lateral', (s) => s.lateral, COL.r],
-      ['Vertical', (s) => s.verticalG ?? 0, COL.x],
+      ['Long.', (s) => s.g],
+      ['Lateral', (s) => s.lateral],
+      ['Vertical', (s) => s.verticalG ?? 0],
     ],
     sym: true,
     note: 'Longitudinal (drive +), cornering and sprung-mass vertical acceleration.',
@@ -70,8 +68,8 @@ const CHANNELS = [
     id: 'speed',
     title: 'Speed & pitch',
     unit: 'km/h',
-    single: [['Speed', (s) => s.speed * 3.6, COL.f]],
-    second: ['Pitch °', (s) => s.pitch * deg, COL.r],
+    single: [['Speed', (s) => s.speed * 3.6]],
+    second: ['Pitch °', (s) => s.pitch * deg],
     zero: true,
     note: 'Road speed with chassis pitch (dashed, right scale). Nose-down pitch shows as dive.',
   },
@@ -89,8 +87,8 @@ const CHANNELS = [
     unit: '°',
     sym: true,
     single: [
-      ['Bars', (s) => s.steer * deg, COL.f],
-      ['Frame', (s) => s.flex * deg, COL.r],
+      ['Bars', (s) => s.steer * deg],
+      ['Frame', (s) => s.flex * deg],
     ],
     note: 'Positive angles point right. Frame twist changes the front wheel heading relative to the bars.',
   },
@@ -100,9 +98,9 @@ const CHANNELS = [
     unit: 'N·m',
     sym: true,
     single: [
-      ['Rider', (s) => s.barTorque, COL.f],
-      ['Gyro', (s) => s.gyroTorque, COL.r],
-      ['Alignment', (s) => s.alignTorque, COL.x],
+      ['Rider', (s) => s.barTorque],
+      ['Gyro', (s) => s.gyroTorque],
+      ['Alignment', (s) => s.alignTorque],
     ],
     note: 'The rider channel includes steering assistance when enabled. The damper additionally opposes rotation.',
   },
@@ -111,8 +109,8 @@ const CHANNELS = [
     title: 'Roll response',
     unit: '°',
     single: [
-      ['Bike', (s) => s.lean, COL.f],
-      ['Rider', (s) => s.riderLean, COL.r],
+      ['Bike', (s) => s.lean],
+      ['Rider', (s) => s.riderLean],
     ],
     note: 'The torso follows the frame with a delay and can lean independently.',
   },
@@ -148,21 +146,36 @@ const CHANNELS = [
   },
 ]
 
-function series(frames, ch) {
-  if (!frames?.length) return []
-  if (ch.pair) return [0, 1].map((k) => frames.map((s) => [s.time, ch.pair(s)[k]]))
-  return ch.single.map(([, fn]) => frames.map((s) => [s.time, fn(s)]))
+// The lines of a chart as [name, reading]. A third entry gives it a scale of its own.
+function parts(ch) {
+  if (ch.pair) return ['Front', 'Rear'].map((name, k) => [name, (s) => ch.pair(s)[k]])
+  return ch.second ? [...ch.single, [...ch.second, true]] : ch.single
 }
 
-function extent(lists, ch) {
+// With one recording the colors name the lines. With two they name the recording:
+// setup A or the previous run is neutral, setup B or this run is accent.
+function sides({ frames, other, previous, compare }) {
+  if (compare)
+    return [
+      { frames, cls: 'tm-a' },
+      { frames: other, cls: 'tm-b' },
+    ]
+  if (previous?.length)
+    return [
+      { frames: previous, cls: 'tm-prev' },
+      { frames, cls: 'tm-now' },
+    ]
+  return [{ frames }]
+}
+
+function extent(values, ch) {
   let lo = Infinity,
     hi = -Infinity
-  for (const l of lists)
-    for (const [, v] of l)
-      if (Number.isFinite(v)) {
-        if (v < lo) lo = v
-        if (v > hi) hi = v
-      }
+  for (const v of values)
+    if (Number.isFinite(v)) {
+      if (v < lo) lo = v
+      if (v > hi) hi = v
+    }
   if (!Number.isFinite(lo)) {
     lo = 0
     hi = 1
@@ -179,89 +192,137 @@ function extent(lists, ch) {
   return [ch.zero && lo === 0 ? 0 : lo - pad, hi + pad]
 }
 
-function poly(list, t0, span, y) {
+function poly(list, t0, span, x, y) {
   let out = ''
   const step = Math.max(1, Math.floor(list.length / 600))
   for (let i = 0; i < list.length; i += step) {
     const [t, v] = list[i]
-    const x = L + ((t - t0) / span) * PW
-    if (x < L - 0.5 || x > R + 0.5 || !Number.isFinite(v)) continue
-    out += x.toFixed(1) + ',' + y(v).toFixed(1) + ' '
+    if (t - t0 < -0.005 || t - t0 > span + 0.005 || !Number.isFinite(v)) continue
+    out += x(t - t0).toFixed(1) + ',' + y(v).toFixed(1) + ' '
   }
   return out.trim()
 }
 
-function axis(lo, hi, top, h, unit) {
+// Gridlines on round values: two to four of them inside the range.
+function axis(lo, hi, top, h, R) {
   const y = (v) => top + h - ((v - lo) / (hi - lo)) * h
+  const rough = (hi - lo) / 3.5
+  const unit = 10 ** Math.floor(Math.log10(rough))
+  const step = unit * [1, 2, 2.5, 5, 10].find((n) => n * unit >= rough)
+  const digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) + (step / unit === 2.5 && unit < 10 ? 1 : 0)
   let s = ''
-  for (let i = 0; i <= 2; i++) {
-    const v = lo + ((hi - lo) * i) / 2
-    const d = Math.abs(hi - lo) < 3 ? 2 : Math.abs(hi - lo) < 30 ? 1 : 0
-    s += `<text x="0" y="${(y(v) + 4).toFixed(1)}" class="tmTick">${num(v, d)} ${unit}</text><path d="M${L} ${y(v).toFixed(1)}H${R}" class="tmGrid"/>`
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const at = y(v).toFixed(1)
+    s += `<text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="tmTick">${num(v + 0, digits)}</text>`
+    s += `<path d="M${L} ${at}H${R}" class="${Math.abs(v) < step / 2 && lo < 0 ? 'tmZero' : 'tmGrid'}"/>`
   }
-  if (lo < 0 && hi > 0) s += `<path d="M${L} ${y(0).toFixed(1)}H${R}" class="tmZero"/>`
   return { s, y }
 }
 
-// Build chart geometry (everything except the cursor).
-function chartSVG(ch, ctx) {
-  const { frames, other, previous, t0, span, compare } = ctx
-  const H = 118,
-    top = 6,
-    h = H - 22
-  const main = series(frames, ch)
-  const alt = compare ? series(other, ch) : []
-  const prev = !compare && previous ? series(previous, ch) : []
-  const [lo, hi] = extent([...main, ...alt, ...prev], ch)
-  const { s: grid, y } = axis(lo, hi, top, h, ch.unit)
-  let body = grid
-  if (ch.limit) body += `<path d="M${L} ${y(ch.limit).toFixed(1)}H${R}" class="tmLimit"/>`
-  if (ch.id === 'travel') {
-    const p = frames[0]?.p
-    if (p)
-      for (const [k, e] of [
-        [0, 'f'],
-        [1, 'r'],
-      ]) {
-        const max = p[e + 't']
-        if (max <= hi)
-          body += `<path d="M${L} ${y(max).toFixed(1)}H${R}" class="tmLimit" stroke="${k ? COL.r : COL.f}"/>`
+// Build chart geometry (everything except the cursor). One recording shares a
+// single plot. Two recordings get a lane per line, so front and rear stay apart.
+function chartSVG(ch, ctx, W) {
+  const { t0, span } = ctx
+  const R = W - EDGE
+  const x = (t) => L + (t / span) * (R - L)
+  const recordings = sides(ctx)
+  const two = recordings.length > 1
+  const lines = parts(ch).map(([name, read, own], k) => ({ name, read, own, k }))
+  const lanes = two ? lines.map((line) => [line]) : [lines]
+  const h = two ? 58 : 104,
+    head = two || ch.second ? 18 : 6,
+    gap = two ? 10 : 0
+  const values = (line) => recordings.flatMap(({ frames }) => frames.map(line.read))
+  const shared = extent(lines.filter((l) => !l.own).flatMap(values), ch)
+  const p = ctx.frames[0]?.p
+  let body = '',
+    top = head
+  const plots = lanes.map((lane) => {
+    const own = two && lane[0].own
+    const [lo, hi] = own ? extent(values(lane[0]), { sym: true }) : shared
+    const { s: grid, y } = axis(lo, hi, top, h, R)
+    body += grid
+    if (two) body += `<text x="${L}" y="${top - 7}" class="tmLane">${lane[0].name}</text>`
+    if (ch.limit) body += `<path d="M${L} ${y(ch.limit).toFixed(1)}H${R}" class="tmLimit"/>`
+    const drawn = lane.map((line) => {
+      let scale = y
+      if (line.own && !two) {
+        const [a, b] = extent(values(line), { sym: true })
+        scale = (v) => top + h - ((v - a) / (b - a)) * h
+        body += `<text x="${R}" y="${top - 7}" text-anchor="end" class="tmTick">±${num(b, 1)}°</text>`
       }
-  }
-  const colors = ch.pair ? [COL.f, COL.r] : ch.single.map((c) => c[2])
-  // Polyline order is kept stable: previous first, then current, per channel.
-  const pt0 = previous?.[0]?.time ?? 0
-  const ot0 = other?.[0]?.time ?? t0
-  main.forEach((list, k) => {
-    if (prev[k])
-      body += `<polyline points="${poly(prev[k], pt0, span, y)}" fill="none" stroke="${colors[k]}" stroke-opacity=".5" stroke-dasharray="4 3" stroke-width="1.5"/>`
-    if (alt[k])
-      body += `<polyline points="${poly(alt[k], ot0, span, y)}" fill="none" stroke="${colors[k]}" stroke-opacity=".55" stroke-dasharray="1.5 2.5" stroke-width="2"/>`
-    body += `<polyline points="${poly(list, t0, span, y)}" fill="none" stroke="${colors[k]}" stroke-width="${ch.id === 'travel' ? 2.5 : 1.8}"/>`
+      const max = ch.id === 'travel' && p?.[(line.k ? 'r' : 'f') + 't']
+      if (max && max <= hi) body += `<path d="M${L} ${scale(max).toFixed(1)}H${R}" class="tmLimit"/>`
+      for (const side of recordings) {
+        const list = side.frames.map((s) => [s.time, line.read(s)])
+        const cls = side.cls || 'tm-c' + line.k
+        body += `<polyline class="${cls}${line.own && !two ? ' own' : ''}" points="${poly(list, side.frames[0]?.time ?? 0, span, x, scale)}"/>`
+      }
+      return { ...line, y: scale }
+    })
+    // Event marks (bottoming) on travel.
+    if (ch.id === 'travel')
+      for (const side of recordings)
+        if (side.cls !== 'tm-prev')
+          for (const s of side.frames) {
+            const t = s.time - side.frames[0].time
+            if (lane.some((l) => s[l.k ? 'r' : 'f'].bottom) && t <= span)
+              body += `<path d="M${x(t).toFixed(1)} ${top - 6}v4" class="tmEvent"/>`
+          }
+    top += h + gap + (two ? head : 0)
+    return drawn
   })
-  if (ch.second) {
-    const [, fn, c] = ch.second
-    const l2 = frames.map((s) => [s.time, fn(s)])
-    const [a, b] = extent([l2], { sym: true })
-    const y2 = (v) => top + h - ((v - a) / (b - a)) * h
-    body += `<path d="${'M' + poly(l2, t0, span, y2).replace(/ /g, 'L')}" fill="none" stroke="${c}" stroke-dasharray="5 3" stroke-width="1.5"/>`
-    body += `<text x="${R}" y="${top + 9}" text-anchor="end" class="tmTick">±${num(b, 1)}°</text>`
-  }
-  // Event marks (bottoming/topping) on travel.
-  if (ch.id === 'travel')
-    for (const s of frames) {
-      if (s.f.bottom || s.r.bottom) {
-        const x = L + ((s.time - t0) / span) * PW
-        if (x >= L && x <= R) body += `<path d="M${x.toFixed(1)} ${top}v4" class="tmEvent"/>`
-      }
-    }
+  const H = top - gap - (two ? head : 0) + 20
   // time axis
-  const ticks = span <= 4 ? 0.5 : span <= 10 ? 1 : span <= 30 ? 5 : 10
-  for (let t = 0; t <= span + 1e-6; t += ticks) {
-    const x = L + (t / span) * PW
-    body += `<text x="${x.toFixed(1)}" y="${H - 3}" text-anchor="middle" class="tmTick">${num(t, ticks < 1 ? 1 : 0)}</text>`
+  const room = Math.max(2, Math.floor((R - L) / 46))
+  const step = [0.2, 0.5, 1, 2, 5, 10].find((v) => span / v <= room) || 20
+  for (let t = 0; t <= span + 1e-6; t += step) {
+    const at = x(t)
+    body += `<text x="${at.toFixed(1)}" y="${H - 4}" text-anchor="${at > R - 14 ? 'end' : 'middle'}" class="tmTick">${t ? num(t, step < 1 ? 1 : 0) : '0 s'}</text>`
   }
-  return { svg: body, H, y }
+  return { svg: body, W, H, R, plots, recordings }
+}
+
+function legend(ch, ctx, reference) {
+  const item = (cls, name) => `<span class="${cls}">${name}</span>`
+  const [first, second] = sides(ctx)
+  let out
+  if (second)
+    out = ctx.compare
+      ? item(first.cls, 'Setup A') + item(second.cls, 'Setup B')
+      : item(first.cls, reference) + item(second.cls, 'This run')
+  else
+    out = parts(ch)
+      .map(([name, , own], k) => item('tm-c' + k + (own ? ' own' : ''), own ? name + ', right scale' : name))
+      .join('')
+  if (ch.id === 'travel') out += item('tm-limit', 'Stroke limit') + item('tm-bottom', 'Bottoming')
+  if (ch.limit) out += item('tm-limit', 'Grip limit')
+  return out
+}
+
+function drawChart(el, ch, ctx, width) {
+  const g = chartSVG(ch, ctx, width || 460)
+  const [plot, cursor] = el.querySelectorAll('svg')
+  plot.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`)
+  cursor.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`)
+  plot.innerHTML = g.svg
+  return g
+}
+
+// Dots where the cursor meets every line. `t` counts from the start of the run.
+function cursorSVG(g, t, span) {
+  const x = (L + (Math.min(t, span) / span) * (g.R - L)).toFixed(1)
+  let out = `<path d="M${x} 4V${g.H - 18}" class="tmCur"/>`
+  for (const side of g.recordings) {
+    const s = side.frames[frameAt(side.frames, side.frames[0].time + t - 0.005)]
+    for (const lane of g.plots)
+      for (const line of lane) {
+        const v = line.read(s)
+        if (Number.isFinite(v))
+          out += `<circle cx="${x}" cy="${line.y(v).toFixed(1)}" r="3.5" class="${side.cls || 'tm-c' + line.k}"/>`
+      }
+  }
+  return out
 }
 
 // ---------- Diagnosis ----------
@@ -489,22 +550,28 @@ function frameAt(frames, time) {
   return lo
 }
 function skeleton(host) {
-  host.innerHTML = `<div class="tm">
-  <div class="tmBar">
-    <div class="tmSeg" role="tablist">${VIEWS.map(([n], i) => `<button data-view="${i}" class="${i ? '' : 'on'}">${n}</button>`).join('')}</div>
-    <div class="spacer"></div><small id="range"></small>
+  host.innerHTML = `<div class="tm" id="tm">
+  <div class="tmHead">
+    <div><h3>Outcome</h3><small id="range"></small></div>
+    <button id="rerun">Run bump test</button>
   </div>
   <div id="tmResult"></div>
   <div class="tmKpis" id="tmKpis"></div>
-  <h3>Suspension travel</h3><div class="legend tmLegend" id="tmLegend"></div>
-  <div class="tmChart" data-ch="travel"><svg viewBox="0 0 ${W} 118" id="trace"></svg><svg viewBox="0 0 ${W} 118" class="tmCursor"></svg></div>
-  <p id="previous"></p>
+  <div class="tmBar">
+    <h3>Charts</h3>
+    <div class="tmSeg" role="group" aria-label="Chart group">${VIEWS.map(([n], i) => `<button data-view="${i}" class="${i ? '' : 'on'}" aria-pressed="${!i}">${n}</button>`).join('')}</div>
+  </div>
+  <p id="tmHint">Click or drag a chart to scrub. Arrow keys step frames.</p>
+  <section class="tmPanel">
+    <h4>Suspension travel <small>mm</small></h4><div class="tmLegend" id="tmLegend"></div>
+    <div class="tmChart" data-ch="travel"><svg id="trace"></svg><svg class="tmCursor"></svg></div>
+    <p id="previous"></p>
+  </section>
   <div id="tmCharts"></div>
   <div class="tmScrub"><button class="tmStep" data-step="-10" aria-label="Back 0.1 s">‹‹</button><button class="tmStep" data-step="-1" aria-label="Back one frame">‹</button>
     <input type="range" id="tmScrub" min="0" max="0" value="0" aria-label="Scrub time"/><button class="tmStep" data-step="1" aria-label="Forward one frame">›</button><button class="tmStep" data-step="10" aria-label="Forward 0.1 s">››</button><output id="tmTime"></output></div>
   <h3>Diagnosis</h3><div id="tmDiag" class="tmDiag"></div>
   <h3>Readout at cursor</h3><div id="numbers"></div>
-  <div class="tmActions"><button id="rerun">Run bump test</button><small id="tmHint">Click or drag a chart to scrub. Arrow keys step frames.</small></div>
 </div>`
   return host.firstElementChild
 }
@@ -535,7 +602,10 @@ export function telemetry(host, opts) {
     root.querySelectorAll('[data-view]').forEach((btn) =>
       btn.addEventListener('click', () => {
         state.view = +btn.dataset.view
-        root.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('on', x === btn))
+        root.querySelectorAll('[data-view]').forEach((x) => {
+          x.classList.toggle('on', x === btn)
+          x.setAttribute('aria-pressed', x === btn)
+        })
         state.key = ''
         telemetry(host, state.opts)
       }),
@@ -563,17 +633,24 @@ export function telemetry(host, opts) {
       chart.setPointerCapture(e.pointerId)
       const move = (ev) => {
         const box = chart.getBoundingClientRect()
-        const x = ((ev.clientX - box.left) / box.width) * W
+        const g = state.geo[chart.dataset.ch]
         const o = state.opts,
           fr = o.frames
-        if (!fr?.length) return
-        o.seek?.(frameAt(fr, state.t0 + ((x - L) / PW) * state.span))
+        if (!g || !fr?.length) return
+        const x = ((ev.clientX - box.left) / box.width) * g.W
+        o.seek?.(frameAt(fr, state.t0 + ((x - L) / (g.R - L)) * state.span))
       }
       move(e)
       chart.onpointermove = move
       chart.onpointerup = chart.onpointercancel = () => (chart.onpointermove = null)
     })
     root.tabIndex = -1
+    // Redraw at the new width, also while playback is paused.
+    new ResizeObserver(() =>
+      requestAnimationFrame(() => {
+        if (root.isConnected && root.clientWidth && root.clientWidth !== state.width) telemetry(host, state.opts)
+      }),
+    ).observe(root)
   }
   state.opts = opts
   const compare = !!(b && other?.length)
@@ -606,8 +683,10 @@ export function telemetry(host, opts) {
       ? 'Repeat ' + scenarios[course][0].toLowerCase()
       : 'Run bump test'
 
-  // Rebuild geometry only when data changes.
+  // Rebuild geometry only when data or the width changes.
+  state.width = root.clientWidth
   const key = [
+    state.width,
     state.view,
     frames.length,
     t0,
@@ -620,30 +699,26 @@ export function telemetry(host, opts) {
   if (key !== state.key || state.source !== frames) {
     state.source = frames
     state.key = key
-    const ctx = { frames, other, previous, t0, span, compare }
-    const travel = chartSVG(CHANNELS[0], ctx)
-    host.querySelector('#trace').innerHTML = travel.svg
-    state.geo = { travel }
+    const ctx = { frames, other: compare ? other : null, previous: compare ? null : previous, t0, span, compare }
     const ids = VIEWS[state.view][1].filter((id) => id !== 'travel')
     host.querySelector('#tmCharts').innerHTML = ids
       .map((id) => {
         const ch = CHANNELS.find((c) => c.id === id)
-        const g = chartSVG(ch, ctx)
-        state.geo[id] = g
-        const leg = ch.pair
-          ? '<span>Front</span><span>Rear</span>'
-          : ch.single.map(([n, , c]) => `<span style="--c:${c}">${n}</span>`).join('') +
-            (ch.second ? `<span class="dash" style="--c:${ch.second[2]}">${ch.second[0]}</span>` : '')
-        return `<section class="tmPanel"><h3 title="${esc(ch.note)}">${ch.title}</h3><div class="legend tmLegend">${leg}<div class="spacer"></div><small>${esc(ch.note)}</small></div>
-        <div class="tmChart" data-ch="${id}"><svg viewBox="0 0 ${W} ${g.H}">${g.svg}</svg><svg viewBox="0 0 ${W} ${g.H}" class="tmCursor"></svg></div></section>`
+        return `<section class="tmPanel"><h4 title="${esc(ch.note)}">${ch.title} <small>${ch.unit}</small></h4><div class="tmLegend">${legend(ch, ctx, reference)}</div>
+        <div class="tmChart" data-ch="${id}"><svg></svg><svg class="tmCursor"></svg></div><p>${esc(ch.note)}</p></section>`
       })
       .join('')
-    host.querySelector('#tmLegend').innerHTML =
-      '<span>Front</span><span>Rear</span>' +
-      (compare ? '<span class="dot">Setup B</span>' : previous ? '<span class="dash">Previous</span>' : '') +
-      '<span class="tick">Bottoming</span>'
+    host.querySelector('#tmLegend').innerHTML = legend(CHANNELS[0], ctx, reference)
+    state.geo = {}
+    // Read every width before drawing, so the page is laid out once.
+    const charts = [...host.querySelectorAll('.tmChart')]
+    const widths = charts.map((el) => el.clientWidth)
+    charts.forEach((el, i) => {
+      const ch = CHANNELS.find((c) => c.id === el.dataset.ch)
+      state.geo[ch.id] = drawChart(el, ch, ctx, widths[i])
+    })
     host.querySelector('#previous').textContent = compare
-      ? 'Dotted lines show setup B on the same course.'
+      ? 'Dashed lines show setup B on the same course.'
       : previous
         ? course === 'bump' || !course
           ? 'Dashed lines show the previous bump test.'
@@ -662,26 +737,9 @@ export function telemetry(host, opts) {
 
   // Cursor + scrubber
   const ct = cur?.time ?? t0
-  const cx = L + ((ct - t0) / span) * PW
   host.querySelectorAll('.tmChart').forEach((c) => {
     const g = state.geo[c.dataset.ch]
-    const svg = c.querySelector('.tmCursor')
-    if (!g || !cur) {
-      svg.innerHTML = ''
-      return
-    }
-    const ch = CHANNELS.find((x) => x.id === c.dataset.ch)
-    const vals = ch.pair ? ch.pair(cur) : ch.single.map(([, fn]) => fn(cur))
-    const colors = ch.pair ? [COL.f, COL.r] : ch.single.map((s) => s[2])
-    svg.innerHTML =
-      `<path d="M${cx.toFixed(1)} 4V${g.H - 14}" class="tmCur"/>` +
-      vals
-        .map((v, k) =>
-          Number.isFinite(v)
-            ? `<circle cx="${cx.toFixed(1)}" cy="${g.y(v).toFixed(1)}" r="3.2" fill="${colors[k]}" stroke="white" stroke-width="1.5"/>`
-            : '',
-        )
-        .join('')
+    c.querySelector('.tmCursor').innerHTML = g && cur && frames.length ? cursorSVG(g, ct - t0, span) : ''
   })
   const scrub = host.querySelector('#tmScrub')
   scrub.max = Math.max(0, frames.length - 1)
@@ -705,10 +763,12 @@ export function telemetry(host, opts) {
 // Each side is [label, sample at the cursor, analysis].
 function renderKpis(host, sides) {
   if (!sides[0][1]) return
-  const tile = (title, value, sub, level = () => 0) => {
-    const cls = ['', 'warn', 'bad'][Math.max(...sides.map(level))]
+  const tile = (title, value, sub, level = () => 0, states = []) => {
+    const worst = Math.max(...sides.map(level))
+    const cls = ['', 'warn', 'bad'][worst]
     const values = sides.map((side) => `<b>${side[0] && `<i>${side[0]}</i>`}${value(side)}</b>`).join('')
-    return `<div class="tmKpi ${cls}"><small>${title}</small>${values}<span>${sub}</span></div>`
+    const state = worst ? `<em>${states[worst - 1]}</em>` : ''
+    return `<div class="tmKpi ${cls}"><small>${title}</small>${values}<span>${sub}</span>${state}</div>`
   }
   const used = ([, s, ana], e) => Math.round((100 * ana.stats[e + 'Max']) / s.p[e + 't'])
   const both = (fn) => sides.map(fn).join(' / ')
@@ -722,6 +782,7 @@ function renderKpis(host, sides) {
         const most = Math.max(used(side, 'f'), used(side, 'r'))
         return most >= 98 ? 2 : most > 90 ? 1 : 0
       },
+      ['Near the stroke limit', 'At the stroke limit'],
     ) +
     tile(
       'Peak grip',
@@ -731,6 +792,7 @@ function renderKpis(host, sides) {
         const most = Math.max(stats.fUse, stats.rUse)
         return most > 1 ? 2 : most > 0.85 ? 1 : 0
       },
+      ['Near the grip limit', 'Over the grip limit'],
     ) +
     tile(
       'Accel range',
@@ -748,11 +810,12 @@ function renderResult(host, rows, name) {
   const compare = name === 'B'
   const pair = rows[0].cells.length > 1
   const head = compare ? ['A', 'B', 'B vs A'] : pair ? ['This run', name, 'Change'] : ['This run']
+  el.className = compare ? 'compare' : pair ? 'pair' : ''
   el.innerHTML = `<table><thead><tr><th scope="col">Result</th>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows
     .map(({ label, cells, change, better }) => {
       const shown = compare ? cells.toReversed() : cells
       const cls = better === null ? '' : better ? 'better' : 'worse'
-      return `<tr><th scope="row">${label}</th>${shown.map((c) => `<td>${c}</td>`).join('')}${pair ? `<td class="${cls}">${change}${cls && `<span class="srOnly"> (${cls})</span>`}</td>` : ''}</tr>`
+      return `<tr><th scope="row">${label}</th>${shown.map((c) => `<td>${c}</td>`).join('')}${pair ? `<td class="${cls}">${change}${cls && ` <small>${cls}</small>`}</td>` : ''}</tr>`
     })
     .join('')}</tbody></table>`
 }
@@ -772,7 +835,7 @@ function updateCards(list, cards, events, t0, seekTo) {
     const card = i < 0 ? { el: document.createElement('button') } : cards.splice(i, 1)[0]
     const { el } = card
     if (i < 0) {
-      el.append(...['b', 'span', 'p'].map((tag) => document.createElement(tag)))
+      el.append(...['b', 'span', 'p', 'em'].map((tag) => document.createElement(tag)))
       el.onclick = () => seekTo(card.event.start)
     }
     card.event = event
@@ -780,6 +843,7 @@ function updateCards(list, cards, events, t0, seekTo) {
     put(el.children[0], title)
     put(el.children[1], num(start - t0, 2) + ' s' + (end > start ? ' – ' + num(end - t0, 2) + ' s' : ''))
     put(el.children[2], text)
+    put(el.children[3], { bad: 'Problem', warn: 'Caution', info: 'Note' }[sev])
     return card
   })
   for (const { el } of cards) el.remove()
@@ -831,22 +895,24 @@ function renderNumbers(host, s, b) {
   const pair = (label, fn) =>
     '<div class="' +
     (b ? 'quad' : '') +
-    '">' +
+    '"><span>' +
     label +
+    '</span>' +
     cols.map((x) => '<b>' + fn(x.f, x) + '</b><b>' + fn(x.r, x) + '</b>').join('') +
     '</div>'
   const row = (label, fn) =>
     '<div class="single' +
     (b ? ' dual' : '') +
-    '">' +
+    '"><span>' +
     label +
+    '</span>' +
     cols.map((x) => '<b>' + fn(x) + '</b>').join('') +
     '</div>'
   const flag = (w) => (w.bottom ? ' ⟂' : w.top ? ' ⟙' : '')
   host.querySelector('#numbers').innerHTML =
     (b
-      ? '<div class="quad">' + '<b>A front</b><b>A rear</b><b>B front</b><b>B rear</b></div>'
-      : pair('', (w, x) => (w === x.f ? 'Front' : 'Rear'))) +
+      ? '<div class="quad head"><b>A front</b><b>A rear</b><b>B front</b><b>B rear</b></div>'
+      : '<div class="head"><b>Front</b><b>Rear</b></div>') +
     pair('Travel', (w) => w.travel.toFixed(1) + ' mm' + flag(w)) +
     pair('Wheel travel velocity', (w) => Math.round(w.velocity) + ' mm/s') +
     pair('Normal load', (w) => Math.round(w.normal) + ' N') +

@@ -1,0 +1,63 @@
+/* Damper cutaway over the 3D view. The position is a default the layout can override. */
+.cut {
+  box-sizing: border-box;
+  position: absolute;
+  top: 64px;
+  left: 0;
+  z-index: 3;
+  width: clamp(242px, 19vw, 264px);
+  max-width: calc(100% - 6px);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--glass);
+  backdrop-filter: blur(22px);
+  pointer-events: auto;
+}
+.cut canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.cut canvas[hidden] {
+  display: none;
+}
+.cut .section-nav {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+}
+.cut .section-nav button {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cut .section-nav button:hover {
+  background: var(--hover);
+}
+.cut .section-nav button[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--ink);
+}
+.cut .section-nav button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cut .section-nav button:last-child {
+  flex: 0 0 30px;
+  padding: 0;
+  font-size: 18px;
+}
